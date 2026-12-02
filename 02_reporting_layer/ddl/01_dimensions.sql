@@ -1,0 +1,22 @@
+-- 01: Dimension tables. Write AFTER you have declared the grain (ADR-001) and before any fact DDL.
+--
+-- Dimensions to consider (add/remove with a reason):
+--   dim_date        one row per day over the data window (+ margin for growth). month, quarter, year, fiscal
+--                   period, weekday. Facts store date_key, not raw dates. Cheapest dimension you will build.
+--   dim_patient     surrogate key + patient_id (natural key). Decide: what attributes belong; is this Type 1
+--                   (overwrite) and why that is acceptable here? Beware duplicate patients found in diagnosis.
+--   dim_provider    TYPE 2 SCD. Columns per Kimball: provider_sk (surrogate, per VERSION), provider_id (source key),
+--                   attributes, department attributes, valid_from, valid_to (default 9999-12-31), is_current.
+--                   Include the partial unique index: CREATE UNIQUE INDEX ... (provider_id) WHERE is_current;
+--                   Consider adding a CHECK/exclusion constraint preventing overlapping validity ranges for one provider.
+--   dim_department  hospital name is repeated on every source row: decide if you denormalise it onto the dimension or keep a snowflake. Defend it.
+--   dim_specialty   conformed dimension shared by ALL facts (encounter + billing), so measures line up.
+--   dim_visit_type  small (outpatient/inpatient/emergency): table or just a checked text column on the fact? Decide.
+--   dim_diagnosis   from icd10_code. Decide the key (normalised code?) and what to do with hand-entry variants.
+--   dim_procedure   from cpt_code. Same questions.
+--   An "Unknown/Not recorded" member row (sk = -1 or 0) in each dimension so orphaned/NULL keys land somewhere visible instead of vanishing from inner joins. State the policy.
+--
+-- Surrogate keys: say why (history, source-key instability, performance). Types: be deliberate (integer vs bigint).
+-- COMMENT ON TABLE / COLUMN for every table: a non-DBA must be able to read the data dictionary.
+
+-- <your DDL here>

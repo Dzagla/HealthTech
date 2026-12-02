@@ -1,0 +1,13 @@
+-- LOAD 90: the single entry point the schedule calls. Orchestrates 10 -> 20 -> 21 -> 22 -> 23 -> 24 -> 30.
+-- Requirements:
+--   1. CONCURRENCY GUARD FIRST: take pg_try_advisory_lock(<your constant>) (or claim a control row FOR UPDATE).
+--      If not acquired -> log "skipped, another refresh running" and EXIT. (Prevents the race condition: two refreshes
+--      = duplicate or empty windows at Read Committed.) State the trade: a missed window is cheaper than a wrong number.
+--   2. Write a row to etl_run_log at start (status=running) and update at end (success/failed + error).
+--   3. Safe to re-run after a crash. Idempotent end to end.
+--   4. Same lock/table order in every step. Short transactions (don't hold locks while doing slow things).
+--   5. Release the advisory lock at the end (and note session-level locks release on disconnect).
+--
+-- Use psql \i includes (run from 02_reporting_layer/load/):  \i 10_staging.sql  etc.
+-- Parameters via psql variables:  psql -v window_start=... -v window_end=...  (defaults documented in refresh/refresh_runbook.md)
+-- <your SQL here>

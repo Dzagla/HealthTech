@@ -1,0 +1,4 @@
+-- Q4 against YOUR layer: revenue by specialty x month. Label what "revenue" means (billed vs paid) in the column name.
+-- Reads fact (billing or encounter-with-money) + dim_date + dim_specialty. Never joins through a diagnosis/procedure bridge.
+-- Tie-out check: grand total here == SUM(billing.charge_amount) from source (minus documented rejects).
+-- <your query here>

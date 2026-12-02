@@ -1,0 +1,5 @@
+-- LOAD 23: bridge tables for diagnosis and procedure (many-to-many with encounters).
+-- Idempotent shape: delete the window's bridge rows and reinsert inside one transaction, OR upsert on a unique key (encounter, member).
+-- If you use weights: they must sum to 1 per group; add a check (a query in tests/) and write the allocation rule in ADR-002. A weight nobody agreed is a number nobody should quote.
+-- Handle: orphan diagnoses/procedures (no encounter), duplicate rows within an encounter, invalid/variant codes (map to dim member or Unknown).
+-- <your SQL here>

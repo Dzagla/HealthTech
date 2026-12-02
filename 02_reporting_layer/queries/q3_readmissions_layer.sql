@@ -1,0 +1,4 @@
+-- Q3 against YOUR layer: readmission rate by specialty (30-day definition; state numerator AND denominator).
+-- Should be an instant read (pre-computed flag/aggregate or a cheap query on the fact). Show the rate AND the counts it came from (rates are not additive).
+-- Reflect the definition holes you documented: how NULL discharge dates, transfers/deaths, and window-edge censoring are treated.
+-- <your query here>

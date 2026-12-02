@@ -1,0 +1,15 @@
+-- LOAD 24: fact_encounter (and fact_billing if separate).
+-- Idempotent window reload, ONE transaction (reader sees old window or new, never half):
+--     BEGIN;
+--       DELETE FROM fact_... WHERE <date key in :window_start .. :window_end>;
+--       INSERT INTO fact_... SELECT ... FROM staging ... WHERE <same window>;
+--     COMMIT;
+--   or INSERT ... ON CONFLICT (encounter_id) DO UPDATE (conflict-free under concurrency, needs the unique key).
+-- Window choice: overlap it (late/back-dated rows, never-closed encounters getting a discharge_date later). Say how many days back, and why.
+-- Key lookups:
+--   provider_sk  = version valid ON THE ENCOUNTER DATE (valid_from <= admission_date <= valid_to), NOT is_current.
+--   other sks    = natural key -> surrogate, falling back to the Unknown member (never drop the row; log it in etl_reject).
+-- Readmission flag/columns (if pre-computed here): implement your stated definition incl. NULL discharge handling. Document holes.
+-- Money: if fact grain differs between encounter and bill, DO NOT mix grains in one table.
+-- Transaction isolation: choose and justify (Read Committed default vs Repeatable Read for multi-statement consistency; if stronger, WRITE THE 40001 RETRY).
+-- <your SQL here>

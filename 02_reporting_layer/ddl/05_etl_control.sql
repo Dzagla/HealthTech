@@ -1,0 +1,13 @@
+-- 05: Operational tables for the refresh: run log, watermarks, locking, data-quality rejects.
+-- This is what makes the refresh "a documented schedule, not a black box one analyst alone runs".
+--
+-- Suggested:
+--   etl_run_log(run_id, started_at, finished_at, status, window_start, window_end, rows_loaded_*, error_text)
+--   etl_control / lock row: one row you SELECT ... FOR UPDATE, or use pg_try_advisory_lock(<constant>) to stop two refreshes
+--       running at once (the race condition resolution: ADR / tests/race_condition_demo.md).
+--   etl_reject(source_table, source_pk, reason, payload) : rows quarantined (orphans, bad dates, unparseable codes) instead of silently dropped.
+--
+-- WATERMARK TRAP (topic 10 continued): "WHERE created_at > last_run_start" can silently miss rows from a transaction that began earlier and committed later.
+-- Prefer reloading an OVERLAPPING window (idempotent) over a strict timestamp watermark. The source here has dates (admission_date etc.), not commit timestamps; say how you handle late-arriving / back-dated rows.
+--
+-- <your DDL here>

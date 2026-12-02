@@ -1,0 +1,18 @@
+-- 04: Pre-computed aggregates (materialised views or summary tables). OPTIONAL, and only if the fine-grain
+-- fact table cannot meet the latency budget. The course says: "the index alone may already meet it; a
+-- summary would be another thing to keep in step." Measure first, aggregate second. Record in ADR-003.
+--
+-- Candidates (only if measured need):
+--   agg_encounters_month_specialty_visit  (count of encounters; distinct patients CANNOT be summed across months, so either
+--                                          store distinct-patient counts at exactly the reported grain, or keep a bitmap/HLL alternative: no new products, so choose carefully)
+--   agg_revenue_month_specialty
+--   agg_readmission_month_specialty       (numerator, denominator stored separately; RATES ARE NOT ADDITIVE)
+--   agg_dx_proc_pair_counts
+--
+-- If using MATERIALIZED VIEWs:
+--   * plain REFRESH takes an exclusive lock for the rebuild (readers hang). REFRESH ... CONCURRENTLY needs a UNIQUE index and is slower. Pick + justify.
+-- If using summary tables: refresh by delete-and-reload of the affected window inside ONE transaction (idempotent).
+--
+-- ADR-003 must say: what you pre-computed, why, how stale it can be, what keeps it in step, what happens when it disagrees with the fact table.
+
+-- <your DDL here>

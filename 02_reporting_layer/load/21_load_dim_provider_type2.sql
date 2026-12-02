@@ -1,0 +1,16 @@
+-- LOAD 21: dim_provider, SCD Type 2 (Learning Path topic 6 continued). The most graded SQL in the lab.
+--
+-- One TRANSACTION containing, in order:
+--   1. Expire current rows whose tracked attribute (department_id) actually changed. Use IS DISTINCT FROM, never <>
+--      (NULL-safe, or the row never expires).
+--   2. Insert a new current version for every provider with no current row (covers brand-new AND just-expired providers).
+--   3. Idempotent: running it twice with the same staging data changes NOTHING. Prove it in tests/idempotence_test.sql.
+--   4. Dates meet without gap or overlap: old.valid_to = new.valid_from - 1 day (or half-open ranges; choose one convention and document it).
+--
+-- THE HARD PART THIS FILE MUST ADDRESS (the system stores only the CURRENT department):
+--   * Initial load: every provider gets ONE row now, valid_from = ??? (hire date? start of data? the date you first observed them?). That choice is your honesty about history; justify it in ADR-004 and 07_provider_history/recoverability.md.
+--   * Where history CAN be reconstructed (e.g. encounters.department_id populated after the upgrade shows which department the provider actually worked in on which dates), backfill versions with a documented, flagged confidence column (e.g. history_source = 'observed_from_encounters' | 'inferred' | 'unknown').
+--   * Going forward ("tracked from now on"): each refresh compares staging vs current row and versions on change. State its resolution limit: a change is only detected at refresh time, so valid_from is the refresh date unless you can do better. Say how you'd tighten that.
+--   * Fact load looks up provider_sk AS OF the encounter date (not current): see 24_load_fact_encounter.sql.
+--
+-- <your SQL here>

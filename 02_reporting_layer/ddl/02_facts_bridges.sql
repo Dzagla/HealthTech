@@ -1,0 +1,23 @@
+-- 02: Fact table(s) and bridge table(s).
+--
+-- FIRST write the grain sentence (04_decisions/ADR-001). Rule from the course: choose the FINEST grain any
+-- of the four questions needs; pre-compute coarse answers if too slow. A fact row must be at ONE grain only.
+--
+-- Questions to settle before typing DDL:
+--   * Q1 needs encounters + distinct patients by month/specialty/visit_type.
+--   * Q3 needs per-encounter admission, discharge, patient (readmission flags can be pre-computed as columns
+--     or in an aggregate; mind the 30-day definition and its holes).
+--   * Q4 needs money. Money is additive per ENCOUNTER (or per bill line). Where does it live so it is never multiplied by a diagnosis join?
+--       Option: separate fact_billing sharing the same conformed dim_specialty/dim_date.  Option: columns on fact_encounter. Compare + choose.
+--   * Q2 needs diagnosis x procedure. TWO many-to-many relationships hang off an encounter. Joining both
+--     bridges at once = cross product, double counting. Consider: bridge_encounter_diagnosis, bridge_encounter_procedure,
+--     weights (a business decision!) or the three "ways out" (filter via EXISTS / weighted bridge / count combinations).
+--     Or a separate factless/pair fact (fact_dx_proc_pair). Decide and record in ADR-002.
+--   * Foreign keys: DECLARE them in the reporting layer (the source had none). Note the load-order cost.
+--   * The fact row stores provider_sk looked up as-of the ENCOUNTER date (valid_from <= date <= valid_to),
+--     not provider's current version. That lookup is where history is preserved or lost.
+--   * Natural/unique key on the fact (e.g. encounter_id) so ON CONFLICT upserts and concurrent refreshes converge.
+--   * Bridge rows may need effective/expiry stamps if group membership changes over time.
+--   * Money columns: numeric(12,2); never float.
+--
+-- <your DDL here>

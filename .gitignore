@@ -1,0 +1,39 @@
+# Environment variables and secrets
+.env
+.env.*
+!.env.example
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+# Testing
+.pytest_cache/
+# Data files
+resources/data/
+*.parquet
+*.xlsx
+# Jupyter
+.ipynb_checkpoints/
+# dbt
+target/
+dbt_packages/
+logs/
+# Operating system
+.DS_Store
+Thumbs.db
+
+
+
+# Generated / large data (scale_up.py output can be gigabytes)
+source/data_scaled_*/
+source/data
+*.csv.scaled
+03_measurement/results/*.csv
+03_measurement/results/*.txt
+03_measurement/plans/*.txt
+
+# Local noise
+.DS_Store
+__pycache__/
+*.pyc
+*.zip

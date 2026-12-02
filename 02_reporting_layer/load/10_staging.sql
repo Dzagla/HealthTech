@@ -1,0 +1,14 @@
+-- LOAD 10: Staging. Copy/clean from clinical.* into the reporting database's staging area.
+-- READ-ONLY against clinical. No writes there, ever.
+--
+-- Purpose: (1) isolate the heavy read of the clinical tables to ONE short, predictable pass (patient-care risk!)
+--          (2) apply cleaning rules in one visible place (not buried in stored procedures: the previous contractor's sin)
+--          (3) record rejects in etl_reject rather than dropping silently.
+--
+-- TODO decisions:
+--   * Which cleaning rules (trim/upper visit_type, normalise ICD-10 punctuation, sex coding, ...)? Each should trace to a finding in 01_diagnosis/findings_memo.md.
+--   * Staging as UNLOGGED/TEMP tables vs permanent? (crash safety vs speed; state it)
+--   * Time of day the clinical read happens (off-peak) and how you keep it light.
+--   * Keep every rule readable SQL with comments. No opaque procedural code.
+--
+-- <your SQL here>

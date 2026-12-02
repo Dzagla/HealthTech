@@ -1,0 +1,6 @@
+-- Q1 against YOUR layer: encounters + DISTINCT patients by specialty x month x visit_type.
+-- Should read from fact_encounter + dim_date + dim_specialty (+ visit type). No clinical.* reference at all.
+-- Must give the SAME numbers as 01_diagnosis/sql/q1_busyness_asis.sql wherever the clean-up rules agree; where they differ, explain why (that difference is a finding, not a bug).
+-- Remember distinct patients are not additive across months.
+-- Latency budget: check the target stated in the Evalu8 brief / measurement template and record against it.
+-- <your query here>

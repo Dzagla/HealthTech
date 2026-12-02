@@ -1,0 +1,14 @@
+-- 03: Indexes and constraints beyond keys. Add ONLY what you can justify with a measured plan.
+--
+-- Rules from the course (Topic 8-9):
+--   * Equality columns first, then range/sort column in multi-column B-tree indexes.
+--   * Every index costs disk and load time; state the price you paid (size via pg_relation_size, load-time delta).
+--   * Build AFTER bulk loading (faster), or CREATE INDEX CONCURRENTLY if readers are live (slower, no write lock).
+--   * RUN ANALYZE after loading, before judging a plan. A big estimate-vs-actual row gap is often fixed by ANALYZE, not an index.
+--   * Foreign key columns are NOT automatically indexed in PostgreSQL. Decide which need an index.
+--
+-- THE HONEST COMPARISON the rubric wants (LO5): "would indexes alone on the clinical schema have been enough?"
+--   Ideally measure that on a THROWAWAY COPY of the extract (never on the live clinical DB; constraint!).
+--   Record result in 03_measurement/measurement_report.md and cite it in ADR-003 / NoSQL memo.
+--
+-- <your CREATE INDEX statements here, each with a one-line comment: which query it serves, which plan node it removes>

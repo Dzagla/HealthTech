@@ -1,0 +1,6 @@
+-- LOAD 22: remaining dimensions (patient, department, specialty, visit_type, diagnosis, procedure) + Unknown members.
+-- All idempotent: INSERT ... ON CONFLICT (natural key) DO UPDATE/NOTHING. State per dimension: Type 1 (overwrite) or Type 2, and why.
+-- Insert the "Unknown / Not recorded" member rows first so fact loading can map orphans/NULLs to them instead of dropping rows.
+-- Log rejects/odd values into etl_reject.
+-- Same-order rule: always load dimensions before facts, and touch tables in the same order in every script (deadlock avoidance).
+-- <your SQL here>

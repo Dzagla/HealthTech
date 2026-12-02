@@ -1,0 +1,14 @@
+-- Proof that the refresh is idempotent and the Type 2 dimension is healthy. Run AFTER a refresh.
+-- Pattern: snapshot counts/checksums -> run refresh again unchanged -> compare. Everything must be identical.
+-- TODO write each check so it returns 0 rows (or a single PASS row) when healthy:
+--   1. fact row count + SUM(money) + checksum before == after a second refresh   (e.g. md5(string_agg(... ORDER BY key)))
+--   2. dim_provider: no provider has TWO current rows              (partial unique index should already forbid)
+--   3. dim_provider: every provider has exactly ONE current row
+--   4. dim_provider: versions of a provider have no gaps and no overlaps
+--   5. every fact row's provider_sk version is valid ON THE ENCOUNTER DATE
+--   6. bridge weights sum to 1 per group (if weighted)
+--   7. SUM(layer revenue) == SUM(source billing) minus documented rejects
+--   8. aggregates == fact table for the same window
+--   9. no fact row points at a missing dimension row (FKs should enforce; check Unknown-member counts too)
+-- Then: change ONE provider's department in a THROWAWAY copy of staging data, refresh, and show exactly one expire + one insert; refresh again: nothing changes.
+-- (Never change data in clinical.* itself. Use a copy or the staging table.)

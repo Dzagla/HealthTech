@@ -1,0 +1,5 @@
+-- LOAD 30: refresh pre-computed aggregates (only if you built any in ddl/04_aggregates.sql).
+-- REFRESH MATERIALIZED VIEW [CONCURRENTLY] ... or delete-and-reload summary windows in one transaction.
+-- Run AFTER facts are loaded, in the same refresh run, so aggregates and facts never disagree for long.
+-- Add a reconciliation check: SUM over aggregate == SUM over fact for the same window (put checks in tests/).
+-- <your SQL here>

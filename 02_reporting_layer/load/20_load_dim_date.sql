@@ -1,0 +1,4 @@
+-- LOAD 20: dim_date. Idempotent: generate_series over the window (+ buffer for growth beyond the extract), INSERT ... ON CONFLICT DO NOTHING.
+-- Window should come from MIN/MAX dates actually in clinical (after you've decided what to do with bad/out-of-range dates), plus future headroom (data grows ~20%/yr).
+-- Attributes: day, month, month_name, quarter, year, ISO week, weekday, is_weekend, fiscal period (state the fiscal calendar assumption or mark unverified), is_holiday if you want it.
+-- <your SQL here>

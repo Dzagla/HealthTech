@@ -1,0 +1,19 @@
+-- 00: Schemas and roles. Runs first.
+-- CONSTRAINT: the clinical database is NEVER touched. The reporting layer only READS from clinical.*.
+--
+-- DECISION TO MAKE (and put in an ADR or in 00_setup/three_sentences.md): separate SCHEMA in the same
+-- database vs separate DATABASE. Consider: "never touched" (does a read-only role + no writes satisfy it?),
+-- load on the 1-CPU server, and PostgreSQL cannot query across databases natively (dblink/postgres_fdw = extra
+-- moving parts, "no new products"). Whatever you choose, defend it.
+--
+-- TODO:
+--   CREATE SCHEMA reporting;   (and e.g. reporting_staging if you want staging separate)
+--   Optional: a read-only role for the refresh job: GRANT USAGE ON SCHEMA clinical; GRANT SELECT ON ALL TABLES IN SCHEMA clinical
+--             and NO write grants. Proves "source untouched" and is evidence for the memo.
+--   Optional: a reporting_reader role for analysts: SELECT on reporting.* only, so analysts never
+--             query clinical.* again (this is what lets the DBA stop blocking them).
+--   NO PASSWORDS in this file. If you create login roles, set the password out-of-band from .env.
+--
+-- Make it re-runnable: DROP SCHEMA IF EXISTS ... CASCADE only for the reporting schema, NEVER clinical.
+
+-- <your DDL here>
