@@ -1,19 +1,44 @@
 -- 00: Schemas and roles. Runs first.
--- CONSTRAINT: the clinical database is NEVER touched. The reporting layer only READS from clinical.*.
+-- CONSTRAINT: the clinical schema is NEVER touched. The reporting layer only READS from clinical.*.
 --
--- DECISION TO MAKE (and put in an ADR or in 00_setup/three_sentences.md): separate SCHEMA in the same
--- database vs separate DATABASE. Consider: "never touched" (does a read-only role + no writes satisfy it?),
--- load on the 1-CPU server, and PostgreSQL cannot query across databases natively (dblink/postgres_fdw = extra
--- moving parts, "no new products"). Whatever you choose, defend it.
---
--- TODO:
---   CREATE SCHEMA reporting;   (and e.g. reporting_staging if you want staging separate)
---   Optional: a read-only role for the refresh job: GRANT USAGE ON SCHEMA clinical; GRANT SELECT ON ALL TABLES IN SCHEMA clinical
---             and NO write grants. Proves "source untouched" and is evidence for the memo.
---   Optional: a reporting_reader role for analysts: SELECT on reporting.* only, so analysts never
---             query clinical.* again (this is what lets the DBA stop blocking them).
---   NO PASSWORDS in this file. If you create login roles, set the password out-of-band from .env.
---
--- Make it re-runnable: DROP SCHEMA IF EXISTS ... CASCADE only for the reporting schema, NEVER clinical.
+-- Architecture choice: separate schemas (`reporting`, `reporting_staging`) inside the SAME PostgreSQL
+-- database (`healthtech`), rather than a separate database, because PostgreSQL cannot join natively
+-- across databases without extra moving parts (dblink / postgres_fdw; brief forbids new products).
+-- Strict schema-level roles enforce read-only source access and isolate analysts from clinical.*.
 
--- <your DDL here>
+DROP SCHEMA IF EXISTS reporting_staging CASCADE;
+DROP SCHEMA IF EXISTS reporting CASCADE;
+
+CREATE SCHEMA reporting;
+CREATE SCHEMA reporting_staging;
+
+-- Built-in PostgreSQL contrib extension used for SCD Type 2 non-overlapping range exclusion constraint.
+CREATE EXTENSION IF NOT EXISTS btree_gist;
+
+COMMENT ON SCHEMA reporting IS 'Star schema reporting layer (dimensions, facts, bridges, ETL control).';
+COMMENT ON SCHEMA reporting_staging IS 'UNLOGGED staging copies cleaned from clinical.* during refresh.';
+
+-- Least-privilege roles (NOLOGIN roles; no passwords stored in SQL).
+DO $$
+BEGIN
+    IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'reporting_etl') THEN
+        CREATE ROLE reporting_etl NOLOGIN;
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'reporting_reader') THEN
+        CREATE ROLE reporting_reader NOLOGIN;
+    END IF;
+END
+$$;
+
+-- ETL role: strictly READ-ONLY on clinical.*, read/write on reporting_staging and reporting.
+REVOKE ALL ON SCHEMA clinical FROM PUBLIC, reporting_etl, reporting_reader;
+GRANT USAGE ON SCHEMA clinical TO reporting_etl;
+GRANT SELECT ON ALL TABLES IN SCHEMA clinical TO reporting_etl;
+
+GRANT ALL ON SCHEMA reporting_staging TO reporting_etl;
+GRANT ALL ON SCHEMA reporting TO reporting_etl;
+
+-- Analyst role: READ-ONLY on reporting.*, zero access to clinical.* or reporting_staging.*.
+GRANT USAGE ON SCHEMA reporting TO reporting_reader;
+ALTER DEFAULT PRIVILEGES IN SCHEMA reporting
+    GRANT SELECT ON TABLES TO reporting_reader;

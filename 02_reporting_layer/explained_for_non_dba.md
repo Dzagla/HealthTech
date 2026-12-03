@@ -1,13 +1,58 @@
 <!--
-  DELIVERABLE 2 requires the four answers "explained for a smart non-DBA".
-  WHAT GOES HERE: for each of Q1-Q4, 4-6 sentences: what the number means, why the layer is fast,
-  and how the as-is vs layer timings compare. No jargon (no "grain", "SCD", "bridge", "index" without a plain sentence).
-  Test: read it aloud; every word you stumble on, rewrite. Paste a small result table for each question.
+  DELIVERABLE 2: the four answers "explained for a smart non-DBA".
+  Plain language, no unexplained database jargon, with real sample result tables and measured timings.
 -->
 
 # The four answers, plainly
 
 ## 1. How busy is each specialty?
+
+For each month, specialty, and visit type (outpatient, inpatient, or emergency), this report counts total visits and unique patients seen. Because one patient can visit several times across different months or specialties, unique patient counts apply only to each single row and cannot be added up across months to get a yearly total. In the live clinical system, answering this requires scanning all 138,688 visits and sorting every patient ID on disk each time someone opens the dashboard, taking **323.7 ms** (and **438.2 ms** cold) even on the small sample extract. In the reporting layer, those monthly totals are calculated once overnight and stored in a small 864-row summary table, so the report now returns in **1.5 ms** warm (**2.1 ms** cold)—over **200× faster**, without touching the clinical system. Note also that roughly 431–462 duplicate patient registrations exist in the source records, which slightly inflates unique patient counts by about 1%.
+
+| Month | Specialty | Visit type | Visits | Unique patients |
+|---|---|---|---:|---:|
+| 2024-09-01 | Cardiology | emergency | 74 | 74 |
+| 2024-09-01 | Cardiology | inpatient | 85 | 85 |
+| 2024-09-01 | Cardiology | outpatient | 208 | 207 |
+| 2024-09-01 | Emergency Medicine | emergency | 106 | 106 |
+| 2024-09-01 | Emergency Medicine | inpatient | 89 | 89 |
+| 2024-09-01 | Emergency Medicine | outpatient | 301 | 296 |
+
 ## 2. What conditions and treatments go together?
+
+This report counts how many distinct hospital visits recorded both a given condition (diagnosis code) and a given procedure together. Showing up in the same visit means they occurred together—not that one caused the other—and each visit is counted at most once per pair even if a code was entered twice. Before cleanup, 17 of the 20 diagnosis codes were typed both with and without dots (for example, `C50.911` and `C50911`), which split the same condition across separate rows, and joining diagnoses to procedures on the fly forced the clinical database to sort hundreds of thousands of combinations in **918.0 ms** warm (**1,228.0 ms** cold). The reporting layer standardises every code during the nightly refresh and stores the 300 distinct pairs ready to read, cutting query time to **1.1 ms** warm (**1.4 ms** cold)—more than **800× faster**.
+
+| Condition | Treatment | Visits where both occurred |
+|---|---|---:|
+| `C50911` — Malignant neoplasm of right female breast | `96413` — Chemotherapy infusion | 1,619 |
+| `N390` — Urinary tract infection | `99213` — Established outpatient visit | 897 |
+| `I10` — Essential hypertension | `99213` — Established outpatient visit | 863 |
+| `I509` — Heart failure, unspecified | `27130` — Total hip arthroplasty | 843 |
+| `J449` — COPD, unspecified | `99213` — Established outpatient visit | 840 |
+| `B509` — Plasmodium falciparum malaria | `59400` — Routine obstetric care | 839 |
+
 ## 3. Which specialties keep readmitting patients? (and where the "30 day" rule is shaky)
+
+This report shows each specialty's 30-day readmission rate alongside both numbers behind the percentage: eligible hospital discharges (the denominator) and returns within 30 days (the numerator), because percentages cannot be averaged directly across specialties. Measuring *"a discharge followed by a new visit within 30 days"* blindly across all visits produces misleading numbers: it sweeps in routine outpatient follow-ups, 1,645 planned readmissions, 8,206 inter-hospital transfers, 747 visits recorded *after* a patient was marked deceased, 565 still-open visits with no discharge date, 180 inverted discharge dates, and 5,812 recent August 2026 discharges that have not yet had a full 30-day follow-up window. Even after filtering to closed inpatient discharges and attributing returns to the discharging specialty (84.3% of 30-day returns are to a different specialty), running the patient timeline scan on the raw system took **292.1 ms** warm (**250.9 ms** cold) and spilled to disk. Because the reporting layer computes each stay's eligibility and 30-day return status during the nightly load and keeps a tiny fast-lookup list of just the eligible inpatient stays, the specialty table loads in **8.1 ms** warm (**13.2 ms** cold)—**36× faster**.
+
+| Specialty | Eligible inpatient discharges | Returned within 30 days | 30-day readmission rate |
+|---|---:|---:|---:|
+| Pulmonology | 2,082 | 635 | 30.50% |
+| Orthopaedics | 1,890 | 573 | 30.32% |
+| General Surgery | 1,334 | 395 | 29.61% |
+| Emergency Medicine | 2,019 | 594 | 29.42% |
+| Nephrology | 2,094 | 615 | 29.37% |
+| General Medicine | 2,896 | 848 | 29.28% |
+
 ## 4. Where does the money come from?
+
+This report tracks monthly billed charges (`charge_amount`) and actual money collected (`paid_amount`) by specialty. It never uses the source system's `payment_status` label (`paid`, `outstanding`, `written_off`), because our audit proved those labels contradict the dollar columns—for instance, nearly \$37M in real payments sit on bills still tagged `outstanding`, and 9,056 zero-payment rows are tagged `paid`. It also separates billing lines from diagnosis and procedure lists so amounts are never counted twice, and keeps 311 unlinked bills (\$636,177.56 charged) visible under `Unknown` so the layer reconciles penny-for-penny with the \$265,274,207.01 billed and \$183,612,932.65 collected in the clinical extract. On the raw system, joining and sorting all 136,612 bills took **370.5 ms** warm (**476.5 ms** cold); reading the nightly 312-row monthly revenue summary drops this to **1.1 ms** warm (**2.0 ms** cold)—over **325× faster**.
+
+| Month | Specialty | Bills | Visits | Billed charges | Collected payments |
+|---|---|---:|---:|---:|---:|
+| 2024-09-01 | Oncology | 643 | 641 | \$1,274,899.90 | \$853,347.72 |
+| 2024-09-01 | General Medicine | 616 | 615 | \$1,235,684.61 | \$873,721.94 |
+| 2024-09-01 | Paediatrics | 523 | 522 | \$1,113,993.06 | \$822,227.48 |
+| 2024-09-01 | Pulmonology | 505 | 504 | \$1,009,850.32 | \$624,953.81 |
+| 2024-09-01 | Psychiatry | 465 | 465 | \$884,122.03 | \$595,730.21 |
+| 2024-09-01 | Emergency Medicine | 496 | 495 | \$882,295.31 | \$632,833.55 |

@@ -1,4 +1,12 @@
--- Q2 against YOUR layer: diagnosis x procedure combinations, network-wide.
--- Must NOT double count encounters or money. Through the bridges, count DISTINCT encounters per pair (or use your weighted/pair-fact approach from ADR-002).
--- Label the column honestly: "encounters where both occurred", not "treatments for the condition".
--- <your query here>
+-- Q2 against reporting.*: network-wide diagnosis x procedure combinations.
+-- Reads pre-computed reporting.agg_dx_proc_pair_counts (built from deduplicated bridges using
+-- COUNT(DISTINCT encounter_sk) per ADR-002 and ADR-003).
+-- Column represents encounters where both occurred (co-occurrence, not causation or treatment link).
+
+SELECT norm_icd10_code,
+       icd10_description,
+       norm_cpt_code,
+       cpt_description,
+       encounter_count AS encounters_where_both_occurred
+FROM reporting.agg_dx_proc_pair_counts
+ORDER BY encounter_count DESC, norm_icd10_code, norm_cpt_code;
