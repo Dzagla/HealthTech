@@ -1,23 +1,24 @@
-<!--
-  NoSQL memo (inside deliverable 3). Draft half a page in topic 12 continued; finish with your numbers.
-  Five parts in this order (Learning Path 12.1):
-   1. THE RECOMMENDATION FIRST (1-2 sentences): the "move to MongoDB" half vs the "add indexes" half. Dr Mensah wants a professional view on BOTH.
-   2. What the data and questions are like (highly connected, cross-record, known + ad-hoc reports).
-   3. Why that points where it points: ACCESS PATTERN, not technology. Say what would have to be true for the other answer to be right.
-   4. Where the other answer DOES fit: name 1-2 real workloads (session state, cached report output, append-only audit log, free-shape documents) - don't dismiss it wholesale.
-   5. What you could not verify; the cost of your own recommendation (more tables, a schedule, an owner).
-  Include: which workloads suit a document/key-value store, and why the rest stay relational.
-  Traps: a feature comparison table instead of a recommendation; importing CAP/replica problems a single-node server doesn't have
-  (use eventual consistency only as an argument against moving the CLINICAL record to a distributed store);
-  not mentioning the indexes-alone measurement you took (03_measurement section C).
-  Constraint reminder: "no new products this year", everything stays on PostgreSQL.
--->
-
 # Storage memo: relational vs document / key-value
 
-**Recommendation:** 
+**Recommendation:** Keep both the clinical workload and the reporting layer on **PostgreSQL** using the separated `reporting` star schema—reject both *"move everything to MongoDB"* and *"just add indexes to the clinical database."* Adding indexes to `clinical.*` violates the isolation constraint protecting bedside systems and cannot fix dirty billing statuses or missing provider history, while moving relational clinical/reporting data to a document store trades away multi-table joins, strict foreign keys, and single-system simplicity for zero benefit.
 
 ## The data and the questions
+
+HealthTech's data is deeply relational and cross-referenced across eight connected entities: patients, providers, specialties, departments, encounters, diagnoses, procedures, and billing. Every question leadership asks cuts **across** those entities and aggregates over time—encounter volumes and distinct patients by specialty × month (Q1), network-wide diagnosis × procedure pairs across two many-to-many bridges (Q2), patient-level 30-day readmission timelines across encounters (Q3), and reconciled billing revenue by specialty × month (Q4), alongside ad-hoc follow-ups (like slicing readmissions by age band and payer type) and historical provider department tracking.
+
 ## Why this points where it does
+
+Storage choice follows **access pattern**, not database fashion:
+- **Why not MongoDB / document store:** Our queries aggregate *across* all `138,688+` encounters (growing ~20%/year) sliced by dimensions (`specialty`, `date`, `visit_type`, `diagnosis`, `procedure`), not single-document lookups by `encounter_id`. Embedding diagnoses, procedures, and billing inside an encounter document still fails Q1/Q2/Q3/Q4 cross-encounter aggregations and repeats shared lookup attributes (`specialty_name`, `department_name`) across hundreds of thousands of documents, while keeping them in separate collections forces expensive `$lookup` joins that PostgreSQL already handles better with declared foreign keys, B-tree/partial indexes, and transactional `REFRESH MATERIALIZED VIEW CONCURRENTLY`. Moving the *clinical* operational store to a distributed document store would also introduce eventual-consistency risks on bedside patient records and violate the engagement constraint (*"everything runs on PostgreSQL; no new products this year"*). A document store would only win if HealthTech's primary access pattern were fetching/updating whole variable-schema patient packets one record at a time with almost no cross-entity reporting.
+- **Why not "indexes only on `clinical.*`":** First, modifying `clinical.*` breaches the non-negotiable constraint that bedside systems never be touched. Second, testing B-tree covering indexes directly on a throwaway copy (`clinical_idx_test`, dropped immediately after) confirmed indexes alone produced **no speedup** (`Q1: 372.7 ms`, `Q2: 1,221.4 ms`, `Q3: 310.6 ms`, `Q4: 370.1 ms` warm medians) because unfiltered full-extract `GROUP BY`, `COUNT(DISTINCT)`, and `LEAD()` window queries still scan and sort every row. Similarly, on our star schema before adding aggregates, `q1_layer` (`257.105 ms`) and `q4_layer` (`306.505 ms`) spilled `~6 MB` to disk for `COUNT(DISTINCT)` sorts, whereas partial index `ix_fact_enc_readm_eligible` cut Q3 (`q3_layer`) to **`8.083 ms`** (`Index Only Scan`, `Heap Fetches: 0`) and three concurrent materialized views dropped Q1 (`1.532 ms`), Q2 (`1.109 ms`), and Q4 (`1.130 ms`) under 2 ms.
+
 ## Where a non-relational store would genuinely fit
+
+Document or key-value stores *do* fit two real HealthTech workloads if future requirements expand beyond this year's constraint:
+1. **Cached dashboard/API report payloads & UI session state (key-value):** Storing pre-rendered JSON chart payloads keyed by `(report_id, month, filter_hash)` or analyst session state in a key-value cache gives sub-millisecond reads without re-querying SQL.
+2. **Unstructured clinical narratives & variable-shape intake forms (document store):** Free-form physician progress notes, discharge summaries, or specialty-specific intake questionnaires whose fields differ by clinic—or an append-only UI clickstream/audit log—fit JSON documents naturally (and even there, PostgreSQL `jsonb` handles moderate volumes without adding a second database engine).
+
 ## What I could not verify / what this costs
+
+- **Unverified benchmark:** Scaled benchmarks (`default` and `3×` via `scale_up.py`, which is not yet in `source/`) remain pending to confirm exact growth ratios at full future volume (`03_measurement/measurement_report.md`).
+- **Cost of our PostgreSQL reporting-layer recommendation:** Instead of zero new schema objects, HealthTech takes on **12 reporting tables + 3 materialized views + 3 ETL control tables** (`120 MB` total at sample scale), a documented nightly **02:00 UTC** refresh schedule ([refresh_runbook.md](file:///c:/Users/DonatusZagla/Desktop/NSS/DE04/Lab/02_reporting_layer/refresh/refresh_runbook.md)), up to 24 hours of report staleness between nightly runs, and explicit primary/backup ownership so the pipeline is never a one-person black box.
