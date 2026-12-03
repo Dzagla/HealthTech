@@ -18,9 +18,9 @@ down:
 psql:      ## interactive shell
 	$(COMPOSE) exec $(DB_SERVICE) psql -U $(POSTGRES_USER) -d $(POSTGRES_DB)
 
-source:    ## (re)load the clinical extract. TODO: confirm how the bundle mounts schema.sql/load.sql
-	$(PSQL) -f /docker-entrypoint-initdb.d/schema.sql   # TODO adjust path to the bundle's mount
-	$(PSQL) -f /docker-entrypoint-initdb.d/load.sql     # prints 8 row counts: record them
+source:    ## (re)load the clinical extract
+	$(PSQL) -f /schema.sql
+	$(PSQL) -f /load.sql
 
 reporting: ## build the reporting layer DDL, in order
 	@for f in 02_reporting_layer/ddl/*.sql; do echo ">> $$f"; $(PSQL) < $$f; done

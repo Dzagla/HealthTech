@@ -1,19 +1,14 @@
-<!--
-  DELIVERABLE 5: ONE improvement beyond the brief, aligned to the shared "Improvement beyond the brief"
-  headings in templates.md, with the working SQL built in 06_improvement/trust_scorecard.sql.
--->
-
 # Improvement beyond the brief: Daily Trust & Data-Quality Scorecard
 
 ## The problem it solves
 
-Two tensions sit at the heart of Dr. Mensah's brief ([lab_brief.md](file:///c:/Users/DonatusZagla/Desktop/NSS/DE04/Lab/lab_brief.md)):
+Two tensions sit at the heart of Dr. Mensah's brief ([lab_brief.md](../lab_brief.md)):
 1. ***"Efua is told it's 'fine,' and distrusts that."*** Without an automated daily reconciliation and anomaly check, neither Dr. Mensah nor an on-call analyst knows before a board meeting whether last night's refresh succeeded, was skipped, dropped rows, or accumulated new orphan/date faults.
 2. ***"Not a black box one analyst alone runs."*** If a refresh fails or skips silently at 02:00 UTC, leadership sees stale yesterday's numbers without realizing it until someone manually inspects database logs.
 
 ## What I built
 
-Created and tested [trust_scorecard.sql](file:///c:/Users/DonatusZagla/Desktop/NSS/DE04/Lab/06_improvement/trust_scorecard.sql), which deploys two read-only views in `reporting.*` (granted to `reporting_reader`) and outputs a live pre-meeting health report:
+Created and tested [trust_scorecard.sql](trust_scorecard.sql), which deploys two read-only views in `reporting.*` (granted to `reporting_reader`) and outputs a live pre-meeting health report:
 
 1. **`reporting.v_refresh_health`:** Reads `reporting.etl_run_log` and returns a single `GREEN` / `AMBER` / `RED` freshness signal, latest run status (`success`, `skipped_locked`, `failed`), hours since last successful refresh, loaded row counts, and reject count.
 2. **`reporting.v_data_quality_scorecard`:** Reconciles `reporting.*` vs. `clinical.*` and `reporting.etl_reject` across 5 checks:

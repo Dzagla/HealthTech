@@ -1,7 +1,4 @@
-<!--
-  WHAT GOES HERE: the eight row counts printed at the end of load.sql, for the SAMPLE extract,
-  and later the counts after scale_up.py at default factor (4x) and at 3x default (12x).
--->
+# Clinical extract row counts & database sizes
 
 | Table | Sample rows | Default-factor rows (`4×`) | 3x-factor rows (`12×`) |
 |---|---:|---:|---:|

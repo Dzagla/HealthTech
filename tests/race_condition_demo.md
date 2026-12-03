@@ -1,9 +1,3 @@
-<!--
-  WHAT GOES HERE (LO2, the most lab-dependent objective): a reproducible two-window demo of the race condition between two
-  concurrent refreshes, then the same interleaving with your resolution applied. Feeds ADR-005.
-  Executed against a small throwaway table (reporting_staging.demo_race_fact) and dropped afterward; live fact tables untouched.
--->
-
 # Race condition demo
 
 ## Setup (isolation level = READ COMMITTED, default)
@@ -40,7 +34,7 @@ Measured immediately after both sessions committed:
 
 ## Resolution applied: advisory lock (`pg_try_advisory_lock(42004200)`) + `UNIQUE` key + `ON CONFLICT`
 
-Evaluated in [ADR-005](file:///c:/Users/DonatusZagla/Desktop/NSS/DE04/Lab/04_decisions/ADR-005-refresh-concurrency.md):
+Evaluated in [ADR-005](../04_decisions/ADR-005-refresh-concurrency.md):
 1. **Primary guard (`90_refresh_all.sql`):** `SELECT pg_try_advisory_lock(42004200) AS got_lock \gset` before touching any table; if `false`, log `'skipped_locked'` in `reporting.etl_run_log` and exit immediately.
 2. **Defense-in-depth (`24_load_fact_encounter.sql`):** `UNIQUE (encounter_id)` + `INSERT ... ON CONFLICT (encounter_id) DO UPDATE` guarantees duplicates cannot exist even if two writes ever serialize cleanly.
 

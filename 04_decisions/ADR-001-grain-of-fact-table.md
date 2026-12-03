@@ -6,7 +6,7 @@
 
 ## Context
 
-Leadership requires four core reports from `clinical.*` ([lab_brief.md](file:///c:/Users/DonatusZagla/Desktop/NSS/DE04/Lab/lab_brief.md#L48-L60)):
+Leadership requires four core reports from `clinical.*` ([lab_brief.md](../lab_brief.md#L48-L60)):
 1. **Q1 (Busyness):** encounter volumes and distinct patients by specialty × month × visit type.
 2. **Q2 (Co-occurrence):** diagnosis × procedure pairs across encounters.
 3. **Q3 (Readmissions):** 30-day readmission rates by specialty per discharge.

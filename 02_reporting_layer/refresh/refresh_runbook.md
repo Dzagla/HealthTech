@@ -1,8 +1,3 @@
-<!--
-  DELIVERABLE: Documented refresh schedule & operational runbook for HealthTech Analytics.
-  Written for an on-call analyst or engineer at 03:00 who did not build the system.
--->
-
 # Refresh runbook
 
 ## 1. Schedule
@@ -11,7 +6,7 @@
   ```cron
   0 2 * * * cd /path/to/Lab && make refresh >> /var/log/healthtech_refresh.log 2>&1
   ```
-- **Expected duration:** ~2–5 seconds at sample scale (`138k` encounters), **`105 s` (`1m 45s`)** at default scale (`4×`, `555k` encounters), and **`398 s` (`6m 38s`)** at 3× scale (`12×`, `1.66M` encounters) — logged in [scale_up_notes.md](file:///c:/Users/DonatusZagla/Desktop/NSS/DE04/Lab/03_measurement/scale_up_notes.md).
+- **Expected duration:** ~2–5 seconds at sample scale (`138k` encounters), **`105 s` (`1m 45s`)** at default scale (`4×`, `555k` encounters), and **`398 s` (`6m 38s`)** at 3× scale (`12×`, `1.66M` encounters) — logged in [scale_up_notes.md](../../03_measurement/scale_up_notes.md).
 - **Alerting:** Non-zero exit from `psql -v ON_ERROR_STOP=1` or `status IN ('failed', 'skipped_locked')` in `reporting.etl_run_log` triggers an alert to the Data Engineering on-call / Clinical Informatics support queue.
 
 ## 2. What a refresh does
@@ -64,7 +59,7 @@ From the repository root:
   - `dim_provider` (`21`) expires `is_current` rows only when `department_id IS DISTINCT FROM staging`; unchanged runs touch `0` rows.
   - Facts (`24`) and bridges (`23`) use `INSERT ... ON CONFLICT DO UPDATE` guarded by `IS DISTINCT FROM` (with a 45–60 day overlapping window for incremental runs so late-closing `discharge_date`s and right-censored readmission flags converge).
   - `etl_reject` uses `ON CONFLICT (source_table, source_pk, reason) DO NOTHING`.
-  - Proven in [tests/idempotence_test.sql](file:///c:/Users/DonatusZagla/Desktop/NSS/DE04/Lab/tests/idempotence_test.sql).
+  - Proven in [tests/idempotence_test.sql](../../tests/idempotence_test.sql).
 
 ## 5. Concurrency
 - `90_refresh_all.sql` takes `pg_try_advisory_lock(42004200)` at startup.
@@ -82,7 +77,7 @@ From the repository root:
 | Readmission counts near extract end look low | Right-censoring edge (`discharge_date > max_date - 30`) or narrow incremental window | Re-run with `window_start` at least 45–60 days before `window_end` so newly closed encounters and 30-day follow-ups update |
 
 ## 7. Checks that must pass after every refresh
-Run [tests/idempotence_test.sql](file:///c:/Users/DonatusZagla/Desktop/NSS/DE04/Lab/tests/idempotence_test.sql) (or verify):
+Run [tests/idempotence_test.sql](../../tests/idempotence_test.sql) (or verify):
 1. `SUM(charge_amount)` and `SUM(paid_amount)` in `reporting.fact_billing` equal `clinical.billing` (`$265,274,207.01` / `$183,612,932.65` at sample scale).
 2. `COUNT(*)` in `reporting.fact_encounter` equals `clinical.encounters` (`138,688` at sample scale).
 3. `reporting.dim_provider`: every `provider_id` has **exactly one** `is_current = true` row, and zero date gaps/overlaps.

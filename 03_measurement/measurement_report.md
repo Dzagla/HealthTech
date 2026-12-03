@@ -1,21 +1,16 @@
-<!--
-  DELIVERABLE 2c: Aligned to the shared "Measurement report" template in templates.md
-  while capturing all sections A-F required by the lab rubric across sample (1x), default (4x), and 3x (12x).
--->
-
 # Query latency report
 
 ## Target
 
-- **Leadership latency goal (from [lab_brief.md](file:///c:/Users/DonatusZagla/Desktop/NSS/DE04/Lab/lab_brief.md#L45-L85)):** Answer all four leadership questions *"fast enough to pull up mid-meeting"* across both `default` (`factor = 4`, `554,752` encounters) and `3× default` (`factor = 12`, `1,664,256` encounters) while leaving `clinical.*` untouched on `1 CPU / 1 GB RAM`.
+- **Leadership latency goal (from [lab_brief.md](../lab_brief.md#L45-L85)):** Answer all four leadership questions *"fast enough to pull up mid-meeting"* across both `default` (`factor = 4`, `554,752` encounters) and `3× default` (`factor = 12`, `1,664,256` encounters) while leaving `clinical.*` untouched on `1 CPU / 1 GB RAM`.
 - **Target threshold used here:** `< 1,000 ms` (< 1 s) hard SLA and `< 100 ms` interactive dashboard target per query.
-- **Scale factors (from [scale_up.py](file:///c:/Users/DonatusZagla/Desktop/NSS/DE04/Lab/source/scale_up.py)):** `sample` (`1×`, `138,688` encounters), `DEFAULT_FACTOR = 4` (`554,752` encounters, `319 MB` clinical), `TRIPLE_FACTOR = 12` (`1,664,256` encounters, `935 MB` clinical). Row counts and load times logged in [row_counts.md](file:///c:/Users/DonatusZagla/Desktop/NSS/DE04/Lab/00_setup/row_counts.md) and [scale_up_notes.md](file:///c:/Users/DonatusZagla/Desktop/NSS/DE04/Lab/03_measurement/scale_up_notes.md).
+- **Scale factors (from [scale_up.py](../source/scale_up.py)):** `sample` (`1×`, `138,688` encounters), `DEFAULT_FACTOR = 4` (`554,752` encounters, `319 MB` clinical), `TRIPLE_FACTOR = 12` (`1,664,256` encounters, `935 MB` clinical). Row counts and load times logged in [row_counts.md](../00_setup/row_counts.md) and [scale_up_notes.md](scale_up_notes.md).
 
 ## Method
 
-- **Hardware / container spec:** PostgreSQL `16.16 (Debian 16.16-1.pgdg13+1)`, `cpus: 1`, `mem_limit: 1g`, `shared_buffers = 128MB`, default `work_mem = 4MB` ([source/docker-compose.yml](file:///c:/Users/DonatusZagla/Desktop/NSS/DE04/Lab/source/docker-compose.yml)). Each scale was loaded into a fresh volume (`down -v`, `up -d`) followed by `ANALYZE`.
+- **Hardware / container spec:** PostgreSQL `16.16 (Debian 16.16-1.pgdg13+1)`, `cpus: 1`, `mem_limit: 1g`, `shared_buffers = 128MB`, default `work_mem = 4MB` ([source/docker-compose.yml](../source/docker-compose.yml)). Each scale was loaded into a fresh volume (`down -v`, `up -d`) followed by `ANALYZE`.
 - **What was timed:** Exact query execution via `psql` `\timing on` with output discarded (`\o /dev/null`), never wrapped in `count(*)` and never given a `LIMIT`.
-- **Runs & reported figures:** **1 cold run** (restarting `source-db-1` to clear PostgreSQL `shared_buffers`) + **5 warm runs** per query via [measure.sh](file:///c:/Users/DonatusZagla/Desktop/NSS/DE04/Lab/03_measurement/measure.sh), saving plans to `03_measurement/plans/` and raw runs to [timings.csv](file:///c:/Users/DonatusZagla/Desktop/NSS/DE04/Lab/03_measurement/results/timings.csv). With `N = 5` warm runs, `Worst` is the 5th-run maximum (no synthetic p95 extrapolation).
+- **Runs & reported figures:** **1 cold run** (restarting `source-db-1` to clear PostgreSQL `shared_buffers`) + **5 warm runs** per query via [measure.sh](measure.sh), saving plans to `03_measurement/plans/` and raw runs to [timings.csv](results/timings.csv). With `N = 5` warm runs, `Worst` is the 5th-run maximum (no synthetic p95 extrapolation).
 - **How to reproduce:**
   ```bash
   03_measurement/measure.sh 01_diagnosis/sql/q2_dx_proc_pairs_asis.sql q2_asis 12 5
@@ -69,12 +64,12 @@ Tested in a temporary `clinical_idx_test` schema (`sample` extract, 5 warm runs 
 - **Data growth (`4×` -> `12×`):** Exactly **`3.00×`** encounters (`554,752` -> `1,664,256`), diagnoses (`1.02M` -> `3.07M`), procedures (`505k` -> `1.52M`), and billing (`546k` -> `1.64M`). At `12×`, `clinical.*` (`935 MB`) and total DB (`3,109 MB`) exceed the container's `128 MB` `shared_buffers` and `1 GB` RAM.
 - **As-is degradation (`4×` -> `12×`):**
   - `q1_asis`: `1.93 s` -> `5.76 s` (`2.98×`)
-  - `q2_asis`: `6.19 s` -> **`20.64 s`** (**`3.34×`**; [q2_asis_sf12.txt](file:///c:/Users/DonatusZagla/Desktop/NSS/DE04/Lab/03_measurement/plans/q2_asis_sf12.txt) shows `Batches: 32` hash spill, `external merge Disk: 101064kB + 97768kB + 98928kB` across 3 workers, `temp read=132911 written=133366`)
+  - `q2_asis`: `6.19 s` -> **`20.64 s`** (**`3.34×`**; [q2_asis_sf12.txt](plans/q2_asis_sf12.txt) shows `Batches: 32` hash spill, `external merge Disk: 101064kB + 97768kB + 98928kB` across 3 workers, `temp read=132911 written=133366`)
   - `q3_asis`: `1.24 s` -> `3.34 s` (`2.69×`)
   - `q4_asis`: `2.07 s` -> `6.05 s` (`2.92×`)
 - **Reporting layer scaling (`4×` -> `12×`):**
   - **Q1 (`2.830` -> `2.892 ms`), Q2 (`1.671` -> `1.300 ms`), Q4 (`1.429` -> `2.079 ms`):** Effectively **`O(1)` (`~1.0–1.5×`)**, because the materialized views stay fixed at `864`, `300`, and `312` rows regardless of encounter volume.
-  - **Q3 (`31.491` -> `82.166 ms`, `2.61×`, fastest-degrading reporting query):** Reads `287,235` eligible inpatient rows live via `Parallel Index Only Scan` on `ix_fact_enc_readm_eligible` ([q3_layer_sf12.txt](file:///c:/Users/DonatusZagla/Desktop/NSS/DE04/Lab/03_measurement/plans/q3_layer_sf12.txt), `Heap Fetches: 0`), scaling sub-linearly with encounter volume. While warm median stays under `100 ms` (`82.2 ms`) and `41×` faster than as-is, cold (`109.8 ms`) and worst (`117.5 ms`) touch the `100 ms` interactive target—making `agg_readmission_month_specialty` (storing numerator and denominator separately) the first planned optimization beyond `12×`.
+  - **Q3 (`31.491` -> `82.166 ms`, `2.61×`, fastest-degrading reporting query):** Reads `287,235` eligible inpatient rows live via `Parallel Index Only Scan` on `ix_fact_enc_readm_eligible` ([q3_layer_sf12.txt](plans/q3_layer_sf12.txt), `Heap Fetches: 0`), scaling sub-linearly with encounter volume. While warm median stays under `100 ms` (`82.2 ms`) and `41×` faster than as-is, cold (`109.8 ms`) and worst (`117.5 ms`) touch the `100 ms` interactive target—making `agg_readmission_month_specialty` (storing numerator and denominator separately) the first planned optimization beyond `12×`.
 
 ### E. What indexes / aggregates cost
 - **Storage across scales:**

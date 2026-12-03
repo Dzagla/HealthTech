@@ -1,8 +1,3 @@
-<!--
-  WHAT GOES HERE: tick these off as you go (copied from Start Here ch.6). Evidence beats ticks:
-  paste the command output or a number beside each item.
--->
-
 # Setup checklist
 
 - [✅] Read all of Start Here

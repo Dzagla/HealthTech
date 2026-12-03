@@ -10,11 +10,11 @@ Under PostgreSQL's default `READ COMMITTED` isolation level, each statement in a
 1. Session A and Session B both run `DELETE FROM fact_encounter WHERE admission_date BETWEEN ...`, each locking/deleting the old rows.
 2. Session A `INSERT`s the new rows and `COMMIT`s; Session B's `INSERT` then either fails on `UNIQUE (encounter_id)` or—without a unique key—**silently inserts duplicate rows**, or leaves an empty window if snapshots interleave across separate transactions.
 
-*(Reproduced live in [tests/race_condition_demo.md](file:///c:/Users/DonatusZagla/Desktop/NSS/DE04/Lab/tests/race_condition_demo.md): two interleaved `READ COMMITTED` sessions on a 100-row throwaway window produced `DELETE 100`/`INSERT 100` + `DELETE 0`/`INSERT 100` = `200` rows / `20000.00`; adding `pg_try_advisory_lock(42004200)` + `UNIQUE` + `ON CONFLICT` yielded `skipped_locked` on Session B and exact `100` rows / `10000.00`.)*
+*(Reproduced live in [tests/race_condition_demo.md](../tests/race_condition_demo.md): two interleaved `READ COMMITTED` sessions on a 100-row throwaway window produced `DELETE 100`/`INSERT 100` + `DELETE 0`/`INSERT 100` = `200` rows / `20000.00`; adding `pg_try_advisory_lock(42004200)` + `UNIQUE` + `ON CONFLICT` yielded `skipped_locked` on Session B and exact `100` rows / `10000.00`.)*
 
 ## Decision
 
-Guard the master refresh ([90_refresh_all.sql](file:///c:/Users/DonatusZagla/Desktop/NSS/DE04/Lab/02_reporting_layer/load/90_refresh_all.sql)) with a non-blocking session advisory lock (`pg_try_advisory_lock(42004200)`), enforce `UNIQUE` natural keys + `INSERT ... ON CONFLICT DO UPDATE` in fixed table order across facts/dimensions/bridges, and refresh materialized views with `CONCURRENTLY` outside explicit transaction blocks. Recommend `REPEATABLE READ` for multi-query executive report sessions.
+Guard the master refresh ([90_refresh_all.sql](../02_reporting_layer/load/90_refresh_all.sql)) with a non-blocking session advisory lock (`pg_try_advisory_lock(42004200)`), enforce `UNIQUE` natural keys + `INSERT ... ON CONFLICT DO UPDATE` in fixed table order across facts/dimensions/bridges, and refresh materialized views with `CONCURRENTLY` outside explicit transaction blocks. Recommend `REPEATABLE READ` for multi-query executive report sessions.
 
 ## Alternatives considered
 

@@ -1,8 +1,3 @@
-<!--
-  DELIVERABLE 2: the four answers "explained for a smart non-DBA".
-  Plain language, no unexplained database jargon, with real sample result tables and measured timings.
--->
-
 # The four answers, plainly
 
 ## 1. How busy is each specialty?

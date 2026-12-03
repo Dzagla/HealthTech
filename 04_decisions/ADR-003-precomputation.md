@@ -6,7 +6,7 @@
 
 ## Context
 
-Dr. Mensah needs all four reports fast enough to pull up mid-meeting on a `1 CPU / 1 GB RAM / 128MB shared_buffers` PostgreSQL 16 server ([lab_brief.md](file:///c:/Users/DonatusZagla/Desktop/NSS/DE04/Lab/lab_brief.md#L48-L85)). Following the *"measure first, aggregate second"* rule, we first indexed the star schema (`03_indexes.sql`) and measured Q1–Q4 against the fact/bridge tables on the `sample` extract (`138,688` encounters) via [measure.sh](file:///c:/Users/DonatusZagla/Desktop/NSS/DE04/Lab/03_measurement/measure.sh):
+Dr. Mensah needs all four reports fast enough to pull up mid-meeting on a `1 CPU / 1 GB RAM / 128MB shared_buffers` PostgreSQL 16 server ([lab_brief.md](../lab_brief.md#L48-L85)). Following the *"measure first, aggregate second"* rule, we first indexed the star schema (`03_indexes.sql`) and measured Q1–Q4 against the fact/bridge tables on the `sample` extract (`138,688` encounters) via [measure.sh](../03_measurement/measure.sh):
 
 | Query | As-is warm median (ms) | Indexed fact table warm median (ms) | Plan bottleneck on indexed fact table | After MV warm median (ms) | Cold (ms) |
 |---|---:|---:|---|---:|---:|
@@ -31,7 +31,7 @@ Use **indexes alone** on `fact_encounter` for **Q3** (`ix_fact_enc_readm_eligibl
 
 - **How it would work:** Add indexes directly on the `clinical` schema instead of building a reporting layer.
 - **Why it is attractive:** Avoids building ETL scripts or extra tables.
-- **Why rejected:** Violates the brief's non-negotiable constraint (*"the clinical database is never touched"*), still cannot fix `payment_status` contradictions, ICD-10 dot drift, or missing provider history, and failed our throwaway-copy `clinical_idx_test` benchmark (`Q1: 372.731 ms`, `Q2: 1221.388 ms`, `Q3: 310.644 ms`, `Q4: 370.123 ms` warm medians—unfiltered aggregations still scan and sort all rows; see [measurement_report.md](file:///c:/Users/DonatusZagla/Desktop/NSS/DE04/Lab/03_measurement/measurement_report.md)).
+- **Why rejected:** Violates the brief's non-negotiable constraint (*"the clinical database is never touched"*), still cannot fix `payment_status` contradictions, ICD-10 dot drift, or missing provider history, and failed our throwaway-copy `clinical_idx_test` benchmark (`Q1: 372.731 ms`, `Q2: 1221.388 ms`, `Q3: 310.644 ms`, `Q4: 370.123 ms` warm medians—unfiltered aggregations still scan and sort all rows; see [measurement_report.md](../03_measurement/measurement_report.md)).
 
 ### Alternative C: Manually maintained summary tables (delete/insert windows)
 
@@ -42,7 +42,7 @@ Use **indexes alone** on `fact_encounter` for **Q3** (`ix_fact_enc_readm_eligibl
 ## Consequences
 
 - **What this buys:** Sub-15 ms cold and sub-9 ms warm performance across all four executive questions with zero temp-disk spills during meetings, non-blocking concurrent refreshes, and non-additive `distinct_patients` / `readmission_rate_pct` safely represented (Q1 stores `distinct_patients` at exact reported grain; Q3 computes numerator & denominator live from `ix_fact_enc_readm_eligible`).
-- **What this costs:** Minimal storage (`352 kB` total across all 3 MVs and their unique indexes: `192 kB` + `96 kB` + `64 kB`; fact/bridge indexes add `~65 MB`), slightly longer nightly refresh in [30_refresh_aggregates.sql](file:///c:/Users/DonatusZagla/Desktop/NSS/DE04/Lab/02_reporting_layer/load/30_refresh_aggregates.sql), and up to 24h staleness between nightly 02:00 UTC runs.
+- **What this costs:** Minimal storage (`352 kB` total across all 3 MVs and their unique indexes: `192 kB` + `96 kB` + `64 kB`; fact/bridge indexes add `~65 MB`), slightly longer nightly refresh in [30_refresh_aggregates.sql](../02_reporting_layer/load/30_refresh_aggregates.sql), and up to 24h staleness between nightly 02:00 UTC runs.
 - **What it costs the client if I am wrong:** If step `30_refresh_aggregates.sql` fails after step `24`, MVs temporarily lag `fact_encounter`/`fact_billing` until re-run (`refresh_runbook.md` recovery steps and `idempotence_test.sql` detect any delta immediately).
 - **What would make me revisit this:** If `REFRESH MATERIALIZED VIEW CONCURRENTLY` exceeds the nightly batch window at 3×+ scale (switch to monthly partitioned summary tables) or if Q3's `ix_fact_enc_readm_eligible` scan exceeds ~50 ms at 3× scale (add `agg_readmission_month_specialty` storing numerator and denominator separately).
 

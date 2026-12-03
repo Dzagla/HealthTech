@@ -31,7 +31,7 @@ time_one () {  # echoes elapsed ms as reported by the server (\timing)
 }
 
 # --- cold run -----------------------------------------------------------------
-COLD_METHOD="restart"   # TODO document alternatives you tried
+COLD_METHOD="restart"   # Container restart clears PostgreSQL shared_buffers (see measurement_report.md)
 $COMPOSE restart "${DB_SERVICE:-db}" >/dev/null
 until $COMPOSE exec -T "${DB_SERVICE:-db}" pg_isready -U "$POSTGRES_USER" >/dev/null 2>&1; do sleep 1; done
 ms=$(time_one); echo "$LABEL,$SCALE,cold,1,$ms,$(date -Is)" >> "$OUT"; echo "cold: ${ms} ms"

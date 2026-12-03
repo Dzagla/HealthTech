@@ -1,8 +1,3 @@
-<!--
-  THE HONEST ANSWER the brief demands: how much provider department history is recoverable vs lost.
-  Evidence queries live in 07_provider_history/sql/recover_probe.sql.
--->
-
 # Provider department history: how much is recoverable?
 
 ## Summary (3 lines, numbers)
@@ -11,11 +6,11 @@
 3. **Any transfer completed before `2025-07-01` (or round-trip inside a gap) is lost for good:** All `318` providers were hired before the upgrade (`2013-09-25`–`2024-07-29`), and `28` providers (`5,134` pre-upgrade encounters) already show a different first post-upgrade department than their current `providers.department_id`.
 
 ## What the source stores
-- Per [source/schema.sql](file:///c:/Users/DonatusZagla/Desktop/NSS/DE04/Lab/source/schema.sql#L26), `clinical.providers.department_id` stores **current department only**—every transfer overwrites the previous value with no history or effective-date table.
+- Per [source/schema.sql](../source/schema.sql#L26), `clinical.providers.department_id` stores **current department only**—every transfer overwrites the previous value with no history or effective-date table.
 - Across all `318` valid providers, `providers.department_id` matches `100.00%` (`318 / 318`) of providers' most recent post-upgrade encounter (`2026-08-31` window end) and final month's dominant department, confirming `providers.department_id` is actively overwritten as moves occur.
 
 ## Evidence available
-Measured via [recover_probe.sql](file:///c:/Users/DonatusZagla/Desktop/NSS/DE04/Lab/07_provider_history/sql/recover_probe.sql):
+Measured via [recover_probe.sql](sql/recover_probe.sql):
 1. **`clinical.encounters.department_id`:** Clean step cut-off on **`2025-07-01`**:
    - Pre-upgrade (`2024-09-01`–`2025-06-30`): `57,434` encounters (`57,342` valid `provider_id`, `92` orphan), `0` populated (`0.00%`).
    - Post-upgrade (`2025-07-01`–`2026-08-31`): `81,254` encounters (`81,106` valid `provider_id`, `148` orphan across `140` distinct orphan IDs), `81,254` populated (`100.00%`).
@@ -24,7 +19,7 @@ Measured via [recover_probe.sql](file:///c:/Users/DonatusZagla/Desktop/NSS/DE04/
 4. **Post-upgrade cross-department patterns:** Monthly profiling of the `29` multi-department providers shows clean home-department transfers (with occasional `1–2`/month cross-coverage visits). Every single provider's final monthly dominant department matches `providers.department_id` (`0 / 318` disagreements).
 
 ## Reconstruction method
-Implemented in [21_load_dim_provider_type2.sql](file:///c:/Users/DonatusZagla/Desktop/NSS/DE04/Lab/02_reporting_layer/load/21_load_dim_provider_type2.sql) and [24_load_fact_encounter.sql](file:///c:/Users/DonatusZagla/Desktop/NSS/DE04/Lab/02_reporting_layer/load/24_load_fact_encounter.sql):
+Implemented in [21_load_dim_provider_type2.sql](../02_reporting_layer/load/21_load_dim_provider_type2.sql) and [24_load_fact_encounter.sql](../02_reporting_layer/load/24_load_fact_encounter.sql):
 1. **Encounter-level truth post-upgrade:** `fact_encounter.department_sk` records the exact `encounters.department_id` captured on each post-upgrade encounter (preserving cross-coverage visits accurately) and `-1` (`Unknown / Pre-upgrade`) before `2025-07-01`.
 2. **Provider SCD Type 2 timeline (`dim_provider`):**
    - **Post-upgrade (`>= 2025-07-01`):** Consecutive months with the same dominant encounter `department_id` form contiguous, non-overlapping `[valid_from, valid_to]` spells (`history_source = 'observed_from_encounters'`).
@@ -61,4 +56,4 @@ To measure backward-inference accuracy empirically, we hid `encounters.departmen
 ## Consequence for compliance reports
 1. **Report `history_source` alongside historical department numbers:** Any pre-`2025-07-01` compliance slice by provider department must carry the disclaimer that department assignments are *inferred* (`inferred_from_first_observed`) and cannot detect transfers completed prior to `2025-07-01`.
 2. **Never join historical facts to `is_current = true`:** All reporting queries needing provider department history must join via `fact_encounter.provider_sk` (as-of `admission_date`)—and for post-upgrade encounter location, `fact_encounter.department_sk` is exact even during cross-coverage shifts.
-3. **Operational capture going forward:** Keeping the nightly SCD Type 2 refresh ([21_load_dim_provider_type2.sql](file:///c:/Users/DonatusZagla/Desktop/NSS/DE04/Lab/02_reporting_layer/load/21_load_dim_provider_type2.sql)) running without gaps preserves every transfer from this point onward; if HR/clinical adds a `department_effective_date` column later, `21_load_dim_provider_type2.sql` can use that exact date instead of `refresh_date`.
+3. **Operational capture going forward:** Keeping the nightly SCD Type 2 refresh ([21_load_dim_provider_type2.sql](../02_reporting_layer/load/21_load_dim_provider_type2.sql)) running without gaps preserves every transfer from this point onward; if HR/clinical adds a `department_effective_date` column later, `21_load_dim_provider_type2.sql` can use that exact date instead of `refresh_date`.

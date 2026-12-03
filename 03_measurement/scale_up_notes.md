@@ -1,6 +1,4 @@
-<!--
-  Log of scaled dataset generation and fresh database loads at default factor (4x) and 3x default (12x).
--->
+# Scaled dataset generation & load log
 
 | Step | Command | Started | Finished | Wall-clock |
 |---|---|---|---|---|

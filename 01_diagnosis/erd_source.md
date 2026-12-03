@@ -1,19 +1,6 @@
-<!--
-  WHAT GOES HERE (Learning Path topic 2): your Crow's Foot ERD of the 8-table clinical schema.
-  Any tool (draw.io, dbdiagram, Mermaid, paper + photo). Export an image into this folder
-  (erd_source.png) and/or paste Mermaid below. It goes in as-is as the first half of the combined ERD.
+# Source Clinical Schema ERD (`clinical.*`)
 
-  Relationships have NO foreign keys in the DB: draw the ones you BELIEVE exist, then test each line
-  with one query ("does every child have a parent?") and write the measured orphan count beside it.
-  Keep the line even where the data violates it; put the exception in the findings memo.
-  You must be able to read the diagram aloud as sentences ("one provider works in one department...").
--->
-
-```mermaid
-erDiagram
-  %% TODO: entities with attributes + relationships, e.g.
-  %% PATIENTS ||--o{ ENCOUNTERS : "has"
-```
+Annotated Crow's Foot diagram exported in [ERD_AS_IS.png](ERD_AS_IS.png) (and included in the left half of [erd_both_layers.md](../02_reporting_layer/erd/erd_both_layers.md)).
 
 | Relationship line | Orphan count measured | NULL FK count | Of N child rows |
 |---|---|---|---|
