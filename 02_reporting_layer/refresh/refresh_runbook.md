@@ -11,7 +11,7 @@
   ```cron
   0 2 * * * cd /path/to/Lab && make refresh >> /var/log/healthtech_refresh.log 2>&1
   ```
-- **Expected duration:** ~2–5 seconds at sample scale (`138k` encounters); update with measured default-factor and 3x-scale durations in `03_measurement/scale_up_notes.md` once scaled runs complete.
+- **Expected duration:** ~2–5 seconds at sample scale (`138k` encounters), **`105 s` (`1m 45s`)** at default scale (`4×`, `555k` encounters), and **`398 s` (`6m 38s`)** at 3× scale (`12×`, `1.66M` encounters) — logged in [scale_up_notes.md](file:///c:/Users/DonatusZagla/Desktop/NSS/DE04/Lab/03_measurement/scale_up_notes.md).
 - **Alerting:** Non-zero exit from `psql -v ON_ERROR_STOP=1` or `status IN ('failed', 'skipped_locked')` in `reporting.etl_run_log` triggers an alert to the Data Engineering on-call / Clinical Informatics support queue.
 
 ## 2. What a refresh does

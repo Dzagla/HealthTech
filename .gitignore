@@ -37,3 +37,5 @@ source/data
 __pycache__/
 *.pyc
 *.zip
+templates.md
+lab_brief.md

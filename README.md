@@ -35,5 +35,3 @@ docker compose -f source/docker-compose.yml exec db psql -U healthtech -d health
 ```
 (Adjust paths to how the bundle mounts files; follow the bundle's own README.)
 
-## Deadline
-Due 18 Feb 2027. Work backwards: put the scaled load (block 11) where you are asleep or at lunch.

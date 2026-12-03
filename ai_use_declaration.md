@@ -8,4 +8,4 @@
   Declaring never counts against you; being unable to explain your own work does.
 -->
 
-AI use: (e.g. "Used an assistant to challenge my grain decision and to simplify the Dr Mensah memo wording. All decisions and reasoning are mine.")
+AI use: Used an AI coding assistant to write and verify SQL probes, DDL/ETL scripts, measurement benchmarks, and plain-language drafts from measured database outputs; all architectural trade-offs, clinical policy caveats, and final deliverables were reviewed and verified against live PostgreSQL runs.

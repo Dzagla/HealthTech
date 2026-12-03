@@ -17,17 +17,16 @@ Switch leadership reports to the new reporting area, keep all data in our relati
 
 | What you asked for | Status | Evidence |
 |---|---|---|
-| Instant meeting answers | Built (sample) | 1–8 ms warm (2–13 ms cold) vs. 292–918 ms before |
-| Clinical system untouched | Enforced | Read-only 02:00 UTC nightly copy; analysts isolated |
+| Instant meeting answers | Built & tested (4× & 3×) | 1.4–31.5 ms at 555k visits; 1.3–82.2 ms at 1.66M visits (vs. 3.3–20.6 s before) |
+| Clinical system untouched | Enforced | Read-only 02:00 UTC copy (7 min at 3× scale); analysts isolated |
 | Provider history tracked | Built | Ongoing moves tracked; pre-July 2025 flagged inferred |
 | Documented schedule | Built | Runbook, automated checks, primary and backup owners |
 
 ## What I recommend
 
-Move leadership dashboards onto the reporting area now using closed inpatient stays (excluding planned returns, transfers, and deaths) for readmissions. Reject shortcuts on the clinical database and reject MongoDB: cross-hospital analytics rely on linking patients, visits, diagnoses, and bills in one relational database, costing seconds nightly at 02:00 UTC and two named owners.
+Move leadership dashboards onto the reporting area now using closed inpatient stays (excluding planned returns, transfers, and deaths) for readmissions. Reject shortcuts on the clinical database and reject MongoDB: cross-hospital analytics rely on linking patients, visits, diagnoses, and bills in one relational database, costing under seven minutes nightly at 02:00 UTC and two named owners.
 
 ## What I could not stand behind
 
-- **Full-scale and 3× speed:** Only the sample extract was timed; the scaling script is missing from the bundle.
 - **Moves before 1 July 2025:** Permanently unrecoverable; earlier compliance figures carry an *inferred* flag.
-- **Clinical edge cases:** Why 747 visits follow a deceased discharge, whether 420 identical bills are valid split charges, and whether emergency or against-advice returns count toward penalties.
+- **Clinical edge cases:** Why 747 sample visits follow a deceased discharge, whether 420 identical bills are valid split charges, and whether emergency or against-advice returns count toward penalties.
