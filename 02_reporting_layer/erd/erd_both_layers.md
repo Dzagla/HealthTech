@@ -1,5 +1,9 @@
 # Combined ERD: Source (`clinical.*`) & Reporting Layer (`reporting.*`)
 
+Exported diagram: [erd_both_layers.png](erd_both_layers.png)
+
+![Combined Source and Reporting Layer ERD](erd_both_layers.png)
+
 ```mermaid
 erDiagram
   %% === SOURCE LAYER (clinical.* - read-only) ===

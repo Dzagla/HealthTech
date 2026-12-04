@@ -1,27 +1,24 @@
-<!--
-  WHAT GOES HERE: instructions for where the Evalu8 bundle files go. This folder is the READ-ONLY
-  source side. You never modify the clinical schema or its data (brief constraint).
--->
+# `source/` — Read-only Clinical Bundle
 
-# source/ : the Evalu8 bundle (do not edit)
+This directory holds the upstream Evalu8 PostgreSQL environment and source dataset (`clinical.*`). **Rule:** never modify `clinical.*` tables or alter source clinical records; the reporting layer reads `clinical.*` strictly via read-only `SELECT` privileges (`reporting_etl`).
 
-Drop these files here from Evalu8:
+## Contents
 
-- `docker-compose.yml`  (PostgreSQL 16, 1 CPU, 1 GB, default settings. Do NOT raise limits to make a query pass. Any setting change needs an ADR.)
-- `load.sql`
-- `scale_up.py`  (read it: find the default factor, record it in `.env`)
-- `README.md` from the bundle (rename to `BUNDLE_README.md` to avoid clashing with this file)
-- the CSVs (`patients.csv`, `providers.csv`, ...)
-- `.env.example` from the bundle (compare with the root one)
+| File / Folder | Purpose |
+|---|---|
+| `docker-compose.yml` | PostgreSQL `16` container capped at `1 CPU`, `1 GB RAM`, `128MB shared_buffers`, and default `4MB work_mem`. |
+| `.env.example` | Database connection template (copy to root `.env`; never commit credentials). |
+| `schema.sql` | Creates the `clinical` schema (`specialties`, `departments`, `providers`, `patients`, `encounters`, `diagnoses`, `procedures`, `billing`). |
+| `load.sql` | Loads the `1×` sample extract CSVs from `data/` and runs `ANALYZE`. |
+| `data/` | `1×` sample extract CSVs (`138,688` encounters; `88 MB` clinical schema). |
+| `scale_up.py` | Synthesizes scaled CSV extracts (`DEFAULT_FACTOR = 4` -> `data_scaled_4/`, `TRIPLE_FACTOR = 12` -> `data_scaled_12/`; generated folders are git-ignored). |
 
-`schema.sql` is already here (reproduced from the lab materials).
+## Reproducing `4×` and `12×` extracts
 
-## Scaled data (block 11: waiting, not work)
 ```bash
-pip install pandas
-python source/scale_up.py --help        # find the factor argument and default
-# generate default factor into source/data_scaled_default/ and 3x into source/data_scaled_3x/
-# then load each into a FRESH database copy, one at a time, and run your measurements.
+cd source
+python scale_up.py              # generates data_scaled_4/  (554,752 encounters, 319 MB clinical)
+python scale_up.py --factor 12  # generates data_scaled_12/ (1,664,256 encounters, 935 MB clinical)
 ```
-Record generation + load wall-clock times in `03_measurement/scale_up_notes.md`.
-Start this overnight or at lunch. Do it before block 12.
+
+Measured scale-up generation times, load durations, and database sizes are recorded in [../03_measurement/scale_up_notes.md](../03_measurement/scale_up_notes.md) and [../00_setup/row_counts.md](../00_setup/row_counts.md).
