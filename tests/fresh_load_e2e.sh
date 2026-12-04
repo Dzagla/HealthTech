@@ -94,8 +94,8 @@ for q in \
   [ "${rows:-0}" -gt 0 ] || { echo "ERROR: $q returned 0 rows"; exit 1; }
 done
 
-# Assert Q4 SQL file never filters on payment_status / payment_status_raw in WHERE/FILTER clauses
-if grep -Eiq '(WHERE|AND|FILTER).*payment_status' 02_reporting_layer/queries/q4_revenue_layer.sql; then
+# Assert Q4 SQL (ignoring comments) never references or filters by payment_status
+if grep -Ev '^[[:space:]]*--' 02_reporting_layer/queries/q4_revenue_layer.sql | grep -Eiq 'payment_status'; then
   echo "ERROR: q4_revenue_layer.sql appears to filter on payment_status!" >&2
   exit 1
 fi
