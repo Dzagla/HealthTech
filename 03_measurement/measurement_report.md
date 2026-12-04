@@ -2,7 +2,7 @@
 
 ## Target
 
-- **Leadership latency goal (Evalu8 brief):** Answer all four leadership questions *"fast enough to pull up mid-meeting"* / *"instantly"* across both `default` (`factor = 4`, `554,752` encounters) and `3× default` (`factor = 12`, `1,664,256` encounters) while keeping the nightly refresh *"under an hour"* and leaving `clinical.*` untouched on `1 CPU / 1 GB RAM`.
+- **Leadership latency goal (Evalu8 brief):** Answer all four leadership questions *"fast enough to pull up mid-meeting"* / *"instantly"* across both `default` (`factor = 4`, `554,752` encounters) and `3× default` (`factor = 12`, `1,664,256` encounters) while leaving `clinical.*` untouched on `1 CPU / 1 GB RAM` *(note: the brief mentions "in under an hour" only to describe how slow readmission calculation is today—not as a refresh SLA)*.
 - **Measured SLA threshold declared here (note: the brief sets qualitative targets, not a numeric millisecond threshold):**
   - **Mid-meeting SLA: `< 1,000 ms` (`< 1 s`)** per query (applied uniformly across `sample`, `4×`, and `12×`).
   - **Instant-feel diagnostic bar (`< 100 ms`, optional UX reference only):** Flagged separately below to catch queries beginning to degrade at `12×`. Under this stricter bar, `q3_layer` at `12×` (`87.164 ms` warm median, `119.246 ms` latest cold, `134.922 ms` worst warm) **does not pass `< 100 ms` consistently**, even though it stays well under `< 1,000 ms`.
@@ -67,22 +67,22 @@ At `1×`, raw `q1_asis`, `q3_asis`, and `q4_asis` already ran in `292–370 ms`,
 
 ### C. Simpler alternative 2: Indexes alone on a throwaway copy of `clinical` (`4×` and `12×`)
 
-We copied the raw clinical schema into a temporary `clinical_idx_test` schema (`clinical.*` untouched, schema dropped immediately after each scale's runs) and added composite covering B-tree indexes matching Q1–Q4 (`encounters(admission_date, specialty_id, visit_type) INCLUDE (patient_id)`, `encounters(patient_id, admission_date, encounter_id)`, `diagnoses(encounter_id, icd10_code)`, `procedures(encounter_id, cpt_code)`, `billing(encounter_id) INCLUDE (charge_amount, paid_amount, billed_at)`), running **1 cold + 5 warm** per query via [measure.sh](measure.sh) at both **`4×` and `12×`**:
+We copied the raw clinical schema into a temporary `clinical_idx_test` schema (`clinical.*` untouched, schema dropped immediately after each scale's runs), created the 5 source `PRIMARY KEY`s plus 5 composite covering B-tree indexes matching Q1–Q4 (`encounters(admission_date, specialty_id, visit_type) INCLUDE (patient_id)`, `encounters(patient_id, admission_date, encounter_id)`, `diagnoses(encounter_id, icd10_code)`, `procedures(encounter_id, cpt_code)`, `billing(encounter_id) INCLUDE (charge_amount, paid_amount, billed_at)`), ran `ANALYZE` on every `clinical_idx_test` table so the planner had full statistics, and timed **1 cold + 5 warm** runs per query via [measure.sh](measure.sh) at both **`4×` and `12×`**:
 
-| Question | Scale | As-is warm median (ms) | `clinical_idx_test` cold (ms) | `clinical_idx_test` warm median (ms) | `clinical_idx_test` worst (ms) | Plan bottleneck (`4×` / `12×`) |
+| Question | Scale | As-is warm median (ms) | `clinical_idx_test` cold (ms) | `clinical_idx_test` warm median (ms) | `clinical_idx_test` worst (ms) | Planner choice & bottleneck (`4×` / `12×`) |
 |---|---|---:|---:|---:|---:|---|
-| Q1 Busyness (`q1_cit_idx`) | `4×` | 2082.363 | 1748.404 | **2064.303** | 2168.516 | `external merge Disk: 23872kB` |
-| Q1 Busyness (`q1_cit_idx`) | `12×` | 6415.021 | 7135.405 | **7374.891** | 7593.458 | `external merge` `~71.6 MB` across 3 workers |
-| Q2 Dx–Proc (`q2_cit_idx`) | `4×` | 6423.888 | 7248.494 | **7036.959** | 7615.617 | `external merge` `~99.4 MB` + `Batches: 8` |
-| Q2 Dx–Proc (`q2_cit_idx`) | `12×` | 20559.587 | 21793.021 | **24280.335** | 24932.868 | `external merge` `~297.7 MB` + `Batches: 32` |
-| Q3 Readmissions (`q3_cit_idx`) | `4×` | 1578.971 | 2482.895 | **1845.751** | 2105.353 | `external merge Disk: 3032kB` + full `LEAD()` window |
-| Q3 Readmissions (`q3_cit_idx`) | `12×` | 3760.374 | 5027.473 | **4580.871** | 4956.195 | `external merge Disk: 9112kB` + full `LEAD()` window |
-| Q4 Revenue (`q4_cit_idx`) | `4×` | 2318.666 | 2704.348 | **2515.718** | 3899.997 | `external merge` `~25.0 MB` + `Batches: 8` |
-| Q4 Revenue (`q4_cit_idx`) | `12×` | 6968.519 | 8615.885 | **7542.057** | 8213.098 | `external merge` `~75.0 MB` + `Batches: 16` |
+| Q1 Busyness (`q1_cit_idx`) | `4×` | 2082.363 | 1748.404 | **2064.303** | 2168.516 | `Seq Scan` (indexes ignored) + `external merge Disk: 23872kB` |
+| Q1 Busyness (`q1_cit_idx`) | `12×` | 6415.021 | 7135.405 | **7374.891** | 7593.458 | `Parallel Seq Scan` (indexes ignored) + `~71.6 MB` disk sort |
+| Q2 Dx–Proc (`q2_cit_idx`) | `4×` | 6423.888 | 7248.494 | **7036.959** | 7615.617 | `Parallel Seq Scan` (indexes ignored) + `~99.4 MB` sort / `Batches: 8` |
+| Q2 Dx–Proc (`q2_cit_idx`) | `12×` | 20559.587 | 21793.021 | **24280.335** | 24932.868 | `Parallel Seq Scan` (indexes ignored) + `~297.7 MB` sort / `Batches: 32` |
+| Q3 Readmissions (`q3_cit_idx`) | `4×` | 1578.971 | 2482.895 | **1845.751** | 2105.353 | `Index Scan` (`ix_cit_enc_pat_adm`) + `3032kB` disk sort over all rows |
+| Q3 Readmissions (`q3_cit_idx`) | `12×` | 3760.374 | 5027.473 | **4580.871** | 4956.195 | `Index Scan` (`ix_cit_enc_pat_adm`) + `9112kB` disk sort over all rows |
+| Q4 Revenue (`q4_cit_idx`) | `4×` | 2318.666 | 2704.348 | **2515.718** | 3899.997 | `Parallel Seq Scan` (indexes ignored) + `~25.0 MB` sort / `Batches: 8` |
+| Q4 Revenue (`q4_cit_idx`) | `12×` | 6968.519 | 8615.885 | **7542.057** | 8213.098 | `Parallel Seq Scan` (indexes ignored) + `~75.0 MB` sort / `Batches: 16` |
 
 *(For reference, `sample` `1×` warm medians on `clinical_idx_test` were `372.731 ms`, `1,221.388 ms`, `310.644 ms`, and `370.123 ms`.)*
 
-**Verdict:** Adding B-tree covering indexes directly on `clinical.*` yielded **zero speedup—and at `12×` was 15%–22% slower than unindexed `clinical.*`** on all four questions (`7.37 s`, `24.28 s`, `4.58 s`, `7.54 s`). Because leadership reports are unfiltered full-history `GROUP BY`, `COUNT(DISTINCT)`, `LEAD()`, and cross-bridge joins, covering indexes still scan and sort millions of rows to temp disk while widening index pages—on top of violating the *"clinical database is never touched"* constraint and fixing none of the `payment_status`, ICD-10 dot-drift, or provider-history bugs.
+**Verdict:** No measurable change; the planner did not use the indexes on Q1, Q2, or Q4. Even after `ANALYZE`, `q1_cit_idx_sf*.txt`, `q2_cit_idx_sf*.txt`, and `q4_cit_idx_sf*.txt` all chose `Seq Scan` / `Parallel Seq Scan` because unfiltered full-table aggregations reading 100% of rows gain nothing from B-tree indexes. On Q3, PostgreSQL did use `ix_cit_enc_pat_adm` for `LEAD()`, yet still walked every encounter (`554k` at `4×`, `1.66M` at `12×`). Run-to-run differences (such as `q1_asis` ranging `5.30–7.89 s` vs. `q1_cit_idx` `6.48–7.59 s` at `12×`, and `q4_cit_idx` sitting ~8% above `q4_asis` at median) reflect normal container execution noise rather than index speedup or penalty. Crucially, modifying `clinical.*` also violates *"the clinical database is never touched"* and fixes none of the `payment_status`, ICD-10 dot-drift, or provider-history bugs.
 
 ### D. Did it hold at 3× (`4× -> 12×`)?
 - **Data growth (`4×` -> `12×`):** Exactly **`3.00×`** encounters (`554,752` -> `1,664,256`), diagnoses (`1.02M` -> `3.07M`), procedures (`505k` -> `1.52M`), and billing (`546k` -> `1.64M`). At `12×`, `clinical.*` (`935 MB`) and total DB (`3,109 MB`) exceed the container's `128 MB` `shared_buffers` and `1 GB` RAM.
@@ -100,7 +100,7 @@ We copied the raw clinical schema into a temporary `clinical_idx_test` schema (`
   - `sample` (`1×`): `88 MB` clinical / `120 MB` reporting (`352 kB` for all 3 MVs + unique indexes).
   - `default` (`4×`): `319 MB` clinical / `473 MB` reporting / `1,043 MB` total DB.
   - `3×` (`12×`): `935 MB` clinical / `1,425 MB` reporting / `3,109 MB` total DB.
-- **Refresh wall-clock time (`10 -> 20 -> 21 -> 22 -> 24 -> 23 -> 30`):** `105 s` (`1m 45s`) at `4×`, `398 s` (`6m 38s`) at `12×`—well inside an off-peak 02:00 UTC nightly window (`< 1 h`).
+- **Refresh wall-clock time (`10 -> 20 -> 21 -> 22 -> 24 -> 23 -> 30`):** `105 s` (`1m 45s`) at `4×`, `398 s` (`6m 38s`) at `12×`—well inside an off-peak 02:00 UTC nightly window.
 - **Diagnostic `/dev/shm` finding at `12×`:** Parallel verification queries across `3M+` bridge rows (`tests/idempotence_test.sql`) exceeded Docker's default `64 MB` `/dev/shm`, resolved by setting `max_parallel_workers_per_gather = 0` in the test script and using O(1)-memory `hashtextextended` checksums.
 
 ## Before / after

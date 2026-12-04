@@ -12,4 +12,4 @@
 - [✅] `three_sentences.md` written and dated BEFORE reading further
 - [✅] 14 study blocks mapped onto calendar; deadline 18 Feb 2027 marked
 - [✅] Scaled load (block 11) scheduled for a time you are NOT working
-- [✅] Server confirmed: PostgreSQL 16.15, 1 CPU, 1 GB, shared_buffers=128MB (`SHOW server_version; SHOW shared_buffers;`)
+- [✅] Server confirmed: PostgreSQL 16.16, 1 CPU, 1 GB, shared_buffers=128MB (`SHOW server_version; SHOW shared_buffers;`)
