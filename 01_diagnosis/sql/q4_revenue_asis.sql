@@ -5,7 +5,7 @@
 --     billing.payment_status because payment_status contradicts dollar amounts across all 4 labels.
 --   * Month: COALESCE(e.admission_date, b.billed_at) (billed_at and admission_date fall in the
 --     same month on 100% of joined bills; fallback retains the 311 orphan billing rows).
---   * Specialty: encounters.specialty_id via LEFT JOIN so the 311 orphan bills ($636,177.56 charged)
+--   * Specialty: encounters.specialty_id via LEFT JOIN so the 311 orphan bills (636,177.56 charged, currency unverified)
 --     appear under 'Unknown' rather than silently disappearing.
 --   * Never joins through diagnoses or procedures when summing money (avoids double-counting).
 

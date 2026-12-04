@@ -64,10 +64,10 @@ SELECT '1. Encounter tie-out (reporting vs clinical)' AS check_domain,
        'Orphans preserved via Unknown (-1): ' || rep.orphan_patient_encounters || ' patient, ' || rep.orphan_provider_encounters || ' provider' AS notes
 FROM src, rep
 UNION ALL
-SELECT '2. Billing dollar tie-out (charged / paid)',
-       '$' || rep.rep_charged::text || ' / $' || rep.rep_paid::text,
+SELECT '2. Billing amount tie-out (charged / paid)',
+       rep.rep_charged::text || ' / ' || rep.rep_paid::text,
        CASE WHEN rep.rep_charged = src.src_charged AND rep.rep_paid = src.src_paid THEN 'PASS' ELSE 'FAIL' END,
-       rep.orphan_billing_rows || ' orphan bills ($' || rep.orphan_billing_charged || ') preserved under Unknown specialty'
+       rep.orphan_billing_rows || ' orphan bills (' || rep.orphan_billing_charged || ') preserved under Unknown specialty'
 FROM src, rep
 UNION ALL
 SELECT '3. Encounter date & open-stay exceptions',

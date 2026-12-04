@@ -1,0 +1,48 @@
+                                                                              QUERY PLAN                                                                               
+-----------------------------------------------------------------------------------------------------------------------------------------------------------------------
+ Incremental Sort  (cost=119739.36..332313.51 rows=936 width=97) (actual time=4469.086..6034.067 rows=336 loops=1)
+   Sort Key: dd.month_start_date, (round(sum(fb.charge_amount), 2)) DESC
+   Presorted Key: dd.month_start_date
+   Full-sort Groups: 9  Sort Method: quicksort  Average Memory: 28kB  Peak Memory: 28kB
+   Buffers: shared hit=855 read=19220, temp read=9372 written=9407
+   ->  GroupAggregate  (cost=116745.54..332283.05 rows=936 width=97) (actual time=4249.192..6033.258 rows=336 loops=1)
+         Group Key: dd.month_start_date, ds.specialty_name
+         Buffers: shared hit=852 read=19220, temp read=9372 written=9407
+         ->  Gather Merge  (cost=116745.54..307674.17 rows=1639344 width=34) (actual time=4246.448..5493.910 rows=1639344 loops=1)
+               Workers Planned: 2
+               Workers Launched: 2
+               Buffers: shared hit=852 read=19220, temp read=9372 written=9407
+               ->  Sort  (cost=115745.52..117453.17 rows=683060 width=34) (actual time=4214.556..4482.127 rows=546448 loops=3)
+                     Sort Key: dd.month_start_date, ds.specialty_name, fb.encounter_id
+                     Sort Method: external merge  Disk: 25624kB
+                     Buffers: shared hit=852 read=19220, temp read=9372 written=9407
+                     Worker 0:  Sort Method: external merge  Disk: 24784kB
+                     Worker 1:  Sort Method: external merge  Disk: 24568kB
+                     ->  Hash Join  (cost=71.16..30871.86 rows=683060 width=34) (actual time=59.485..1206.404 rows=546448 loops=3)
+                           Hash Cond: (fb.specialty_sk = ds.specialty_sk)
+                           Buffers: shared hit=702 read=19220
+                           ->  Hash Join  (cost=69.87..28493.00 rows=683060 width=25) (actual time=0.795..778.244 rows=546448 loops=3)
+                                 Hash Cond: (fb.billed_date_key = dd.date_key)
+                                 Buffers: shared hit=639 read=19220
+                                 ->  Parallel Seq Scan on fact_billing fb  (cost=0.00..26626.60 rows=683060 width=25) (actual time=0.075..149.838 rows=546448 loops=3)
+                                       Buffers: shared hit=576 read=19220
+                                 ->  Hash  (cost=42.72..42.72 rows=2172 width=8) (actual time=0.694..0.695 rows=2172 loops=3)
+                                       Buckets: 4096  Batches: 1  Memory Usage: 117kB
+                                       Buffers: shared hit=63
+                                       ->  Seq Scan on dim_date dd  (cost=0.00..42.72 rows=2172 width=8) (actual time=0.022..0.312 rows=2172 loops=3)
+                                             Buffers: shared hit=63
+                           ->  Hash  (cost=1.13..1.13 rows=13 width=17) (actual time=58.635..58.636 rows=13 loops=3)
+                                 Buckets: 1024  Batches: 1  Memory Usage: 9kB
+                                 Buffers: shared hit=3
+                                 ->  Seq Scan on dim_specialty ds  (cost=0.00..1.13 rows=13 width=17) (actual time=58.603..58.610 rows=13 loops=3)
+                                       Buffers: shared hit=3
+ Planning:
+   Buffers: shared hit=325
+ Planning Time: 0.974 ms
+ JIT:
+   Functions: 60
+   Options: Inlining false, Optimization false, Expressions true, Deforming true
+   Timing: Generation 3.630 ms, Inlining 0.000 ms, Optimization 2.042 ms, Emission 173.836 ms, Total 179.508 ms
+ Execution Time: 6056.663 ms
+(44 rows)
+

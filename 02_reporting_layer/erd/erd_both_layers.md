@@ -112,16 +112,15 @@ erDiagram
   DIM_PATIENT {
     int patient_sk PK
     int patient_id UK
-    text first_name
-    text last_name
-    date date_of_birth
+    smallint birth_year
+    text age_band
     text sex_raw
     text sex_standard
     text city
     text region
     date registered_at
     boolean is_suspected_duplicate
-    text canonical_person_key
+    text canonical_person_hash
   }
   DIM_PROVIDER {
     int provider_sk PK
@@ -252,7 +251,7 @@ erDiagram
   %% Source -> Reporting lineage flows (via reporting_staging.*)
   CLINICAL_SPECIALTIES ||..|| DIM_SPECIALTY : "ETL lineage (10 -> 22)"
   CLINICAL_DEPARTMENTS ||..|| DIM_DEPARTMENT : "ETL lineage (10 -> 22)"
-  CLINICAL_PATIENTS ||..|| DIM_PATIENT : "ETL lineage + sex clean (10 -> 22)"
+  CLINICAL_PATIENTS ||..|| DIM_PATIENT : "ETL lineage + de-id/sex clean (10 -> 22)"
   CLINICAL_PROVIDERS ||..|{ DIM_PROVIDER : "ETL lineage + SCD2 backfill (10 -> 21)"
   CLINICAL_DIAGNOSES ||..|{ DIM_DIAGNOSIS : "ETL lineage + ICD10 norm (10 -> 22)"
   CLINICAL_PROCEDURES ||..|{ DIM_PROCEDURE : "ETL lineage + CPT norm (10 -> 22)"

@@ -1,0 +1,27 @@
+                                                                                  QUERY PLAN                                                                                   
+-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+ Sort  (cost=765.11..765.14 rows=13 width=61) (actual time=9.539..9.543 rows=12 loops=1)
+   Sort Key: (round(((100.0 * (count(*) FILTER (WHERE fe.is_readmitted_30d))::numeric) / (NULLIF(count(*), 0))::numeric), 2)) DESC, (count(*)) DESC
+   Sort Method: quicksort  Memory: 25kB
+   Buffers: shared hit=41
+   ->  HashAggregate  (cost=764.54..764.87 rows=13 width=61) (actual time=9.504..9.513 rows=12 loops=1)
+         Group Key: ds.specialty_name
+         Batches: 1  Memory Usage: 24kB
+         Buffers: shared hit=35
+         ->  Hash Join  (cost=1.58..583.55 rows=24132 width=14) (actual time=0.043..5.481 rows=23950 loops=1)
+               Hash Cond: (fe.specialty_sk = ds.specialty_sk)
+               Buffers: shared hit=35
+               ->  Index Only Scan using ix_fact_enc_readm_eligible on fact_encounter fe  (cost=0.29..498.27 rows=24132 width=5) (actual time=0.018..1.967 rows=23950 loops=1)
+                     Heap Fetches: 0
+                     Buffers: shared hit=34
+               ->  Hash  (cost=1.13..1.13 rows=13 width=17) (actual time=0.010..0.011 rows=13 loops=1)
+                     Buckets: 1024  Batches: 1  Memory Usage: 9kB
+                     Buffers: shared hit=1
+                     ->  Seq Scan on dim_specialty ds  (cost=0.00..1.13 rows=13 width=17) (actual time=0.003..0.005 rows=13 loops=1)
+                           Buffers: shared hit=1
+ Planning:
+   Buffers: shared hit=373
+ Planning Time: 0.780 ms
+ Execution Time: 9.612 ms
+(23 rows)
+

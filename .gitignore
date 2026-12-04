@@ -28,9 +28,6 @@ Thumbs.db
 source/data_scaled_*/
 source/data
 *.csv.scaled
-03_measurement/results/*.csv
-03_measurement/results/*.txt
-03_measurement/plans/*.txt
 
 # Local noise
 .DS_Store
@@ -39,3 +36,4 @@ __pycache__/
 *.zip
 templates.md
 lab_brief.md
+run_scaled.sh

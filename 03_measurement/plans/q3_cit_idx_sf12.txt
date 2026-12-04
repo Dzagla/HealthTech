@@ -1,0 +1,54 @@
+                                                                                                                                     QUERY PLAN                                                                                                                                      
+-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+ Sort  (cost=206554.42..206554.45 rows=12 width=80) (actual time=7213.509..7213.628 rows=12 loops=1)
+   Sort Key: (round(((100.0 * (sum(CASE WHEN ((o.next_admission_date IS NOT NULL) AND (o.next_admission_date >= o.discharge_date) AND (o.next_admission_date <= (o.discharge_date + 30))) THEN 1 ELSE 0 END))::numeric) / (NULLIF(count(*), 0))::numeric), 2)) DESC, (count(*)) DESC
+   Sort Method: quicksort  Memory: 25kB
+   Buffers: shared hit=1659734 read=28184, temp read=1139 written=1144
+   ->  GroupAggregate  (cost=206538.03..206554.20 rows=12 width=80) (actual time=7088.111..7213.512 rows=12 loops=1)
+         Group Key: (COALESCE(s.specialty_name, 'Unknown'::text))
+         Buffers: shared hit=1659728 read=28184, temp read=1139 written=1144
+         ->  Sort  (cost=206538.03..206540.30 rows=907 width=40) (actual time=7081.285..7149.064 rows=287236 loops=1)
+               Sort Key: (COALESCE(s.specialty_name, 'Unknown'::text))
+               Sort Method: external merge  Disk: 9112kB
+               Buffers: shared hit=1659728 read=28184, temp read=1139 written=1144
+               ->  Hash Left Join  (cost=27909.91..206493.48 rows=907 width=40) (actual time=548.851..6908.124 rows=287236 loops=1)
+                     Hash Cond: (o.specialty_id = s.specialty_id)
+                     Buffers: shared hit=1659725 read=28184
+                     ->  Nested Loop  (cost=27908.64..206488.98 rows=907 width=12) (actual time=548.794..6802.481 rows=287236 loops=1)
+                           Join Filter: (o.discharge_date <= ((max(COALESCE(encounters.discharge_date, encounters.admission_date))) - 30))
+                           Rows Removed by Join Filter: 12392
+                           Buffers: shared hit=1659724 read=28184
+                           ->  Finalize Aggregate  (cost=27908.22..27908.22 rows=1 width=4) (actual time=548.033..548.145 rows=1 loops=1)
+                                 Buffers: shared hit=14519 read=3721
+                                 ->  Gather  (cost=27908.00..27908.21 rows=2 width=4) (actual time=547.035..548.105 rows=3 loops=1)
+                                       Workers Planned: 2
+                                       Workers Launched: 2
+                                       Buffers: shared hit=14519 read=3721
+                                       ->  Partial Aggregate  (cost=26908.00..26908.01 rows=1 width=4) (actual time=515.961..515.963 rows=1 loops=3)
+                                             Buffers: shared hit=14519 read=3721
+                                             ->  Parallel Seq Scan on encounters  (cost=0.00..25174.40 rows=693440 width=8) (actual time=0.036..185.930 rows=554752 loops=3)
+                                                   Buffers: shared hit=14519 read=3721
+                           ->  Subquery Scan on o  (cost=0.43..178539.94 rows=2721 width=12) (actual time=0.742..6132.667 rows=299628 loops=1)
+                                 Filter: ((o.discharge_date IS NOT NULL) AND (o.discharge_date >= o.admission_date) AND (o.visit_type = 'inpatient'::text) AND (o.discharge_disposition <> ALL ('{expired,planned_readmission,transferred}'::text[])))
+                                 Rows Removed by Filter: 1364628
+                                 Buffers: shared hit=1645205 read=24463
+                                 ->  WindowAgg  (cost=0.43..147335.14 rows=1664256 width=88) (actual time=0.658..5785.944 rows=1664256 loops=1)
+                                       Buffers: shared hit=1645205 read=24463
+                                       ->  Index Scan using ix_cit_enc_pat_adm on encounters e  (cost=0.43..97407.46 rows=1664256 width=36) (actual time=0.524..2182.758 rows=1664256 loops=1)
+                                             Index Cond: (patient_id IS NOT NULL)
+                                             Buffers: shared hit=1645205 read=24463
+                     ->  Hash  (cost=1.12..1.12 rows=12 width=18) (actual time=0.032..0.033 rows=12 loops=1)
+                           Buckets: 1024  Batches: 1  Memory Usage: 9kB
+                           Buffers: shared hit=1
+                           ->  Seq Scan on specialties s  (cost=0.00..1.12 rows=12 width=18) (actual time=0.013..0.015 rows=12 loops=1)
+                                 Buffers: shared hit=1
+ Planning:
+   Buffers: shared hit=198 read=37
+ Planning Time: 1.280 ms
+ JIT:
+   Functions: 37
+   Options: Inlining false, Optimization false, Expressions true, Deforming true
+   Timing: Generation 3.527 ms, Inlining 0.000 ms, Optimization 1.672 ms, Emission 59.670 ms, Total 64.869 ms
+ Execution Time: 7241.048 ms
+(50 rows)
+

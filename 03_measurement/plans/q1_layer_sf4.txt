@@ -1,0 +1,41 @@
+                                                                       QUERY PLAN                                                                        
+---------------------------------------------------------------------------------------------------------------------------------------------------------
+ GroupAggregate  (cost=85870.69..94229.41 rows=3744 width=42) (actual time=1625.819..2197.623 rows=864 loops=1)
+   Group Key: dd.month_start_date, ds.specialty_name, dvt.visit_type_code
+   Buffers: shared hit=224 read=7467, temp read=2985 written=2996
+   ->  Sort  (cost=85870.69..87257.57 rows=554752 width=30) (actual time=1625.563..2080.481 rows=554752 loops=1)
+         Sort Key: dd.month_start_date, ds.specialty_name, dvt.visit_type_code, fe.patient_sk
+         Sort Method: external merge  Disk: 23880kB
+         Buffers: shared hit=224 read=7467, temp read=2985 written=2996
+         ->  Hash Join  (cost=72.05..19667.73 rows=554752 width=30) (actual time=0.597..484.517 rows=554752 loops=1)
+               Hash Cond: (fe.visit_type_sk = dvt.visit_type_sk)
+               Buffers: shared hit=215 read=7467
+               ->  Hash Join  (cost=70.96..16667.51 rows=554752 width=25) (actual time=0.577..367.220 rows=554752 loops=1)
+                     Hash Cond: (fe.specialty_sk = ds.specialty_sk)
+                     Buffers: shared hit=214 read=7467
+                     ->  Hash Join  (cost=69.67..14735.26 rows=554752 width=16) (actual time=0.556..250.224 rows=554752 loops=1)
+                           Hash Cond: (fe.admission_date_key = dd.date_key)
+                           Buffers: shared hit=213 read=7467
+                           ->  Seq Scan on fact_encounter fe  (cost=0.00..13206.52 rows=554752 width=16) (actual time=0.022..78.122 rows=554752 loops=1)
+                                 Buffers: shared hit=192 read=7467
+                           ->  Hash  (cost=42.63..42.63 rows=2163 width=8) (actual time=0.512..0.513 rows=2163 loops=1)
+                                 Buckets: 4096  Batches: 1  Memory Usage: 117kB
+                                 Buffers: shared hit=21
+                                 ->  Seq Scan on dim_date dd  (cost=0.00..42.63 rows=2163 width=8) (actual time=0.003..0.217 rows=2163 loops=1)
+                                       Buffers: shared hit=21
+                     ->  Hash  (cost=1.13..1.13 rows=13 width=17) (actual time=0.008..0.009 rows=13 loops=1)
+                           Buckets: 1024  Batches: 1  Memory Usage: 9kB
+                           Buffers: shared hit=1
+                           ->  Seq Scan on dim_specialty ds  (cost=0.00..1.13 rows=13 width=17) (actual time=0.002..0.003 rows=13 loops=1)
+                                 Buffers: shared hit=1
+               ->  Hash  (cost=1.04..1.04 rows=4 width=13) (actual time=0.010..0.010 rows=4 loops=1)
+                     Buckets: 1024  Batches: 1  Memory Usage: 9kB
+                     Buffers: shared hit=1
+                     ->  Seq Scan on dim_visit_type dvt  (cost=0.00..1.04 rows=4 width=13) (actual time=0.005..0.006 rows=4 loops=1)
+                           Buffers: shared hit=1
+ Planning:
+   Buffers: shared hit=393
+ Planning Time: 1.282 ms
+ Execution Time: 2201.110 ms
+(37 rows)
+

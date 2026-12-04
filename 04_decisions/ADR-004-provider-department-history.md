@@ -6,7 +6,7 @@
 
 ## Context
 
-Compliance requires historical reports to reflect **where a provider worked at the time of the encounter, not today** ([lab_brief.md](../lab_brief.md#L95-L101)). However, `clinical.providers.department_id` stores only the provider's current department (`0%` history), while `clinical.encounters.department_id` was added in a system upgrade on `2025-07-01` (`0%` populated before `2025-07-01`, `100%` populated from `2025-07-01` onward). Post-upgrade data shows `29` of `318` providers (`9.12%`) moved departments, causing `3,649` of `81,106` (`4.50%`) post-upgrade encounters to disagree with `providers.department_id`.
+Compliance requires historical reports to reflect **where a provider worked at the time of the encounter, not today** (per the Evalu8 brief). However, `clinical.providers.department_id` stores only the provider's current department (`0%` history), while `clinical.encounters.department_id` was added in a system upgrade on `2025-07-01` (`0%` populated before `2025-07-01`, `100%` populated from `2025-07-01` onward). Post-upgrade data shows `29` of `318` providers (`9.12%`) moved departments, causing `3,649` of `81,106` (`4.50%`) post-upgrade encounters to disagree with `providers.department_id`.
 
 ## Decision
 
@@ -43,5 +43,5 @@ Implement **SCD Type 2** on `reporting.dim_provider` using closed inclusive `[va
 
 - **Recoverability summary (from [recoverability.md](../07_provider_history/recoverability.md)):**
   - `2025-07-01` onward (`81,106` valid-provider encounters): **High confidence** (`100%` observed directly on encounters; `29` movers reconstructed cleanly via monthly dominant department spells).
-  - `2024-09-01` – `2025-06-30` (`57,342` valid-provider encounters): **Medium confidence (inferred)** via backward extension of first-observed post-upgrade department (`98.19%` overall / `80.15%` mover accuracy in 6-month hold-out validation vs. `92.69%` / `19.72%` using current `providers.department_id`).
+  - `2024-09-01` – `2025-06-30` (`57,342` valid-provider encounters, 10-month gap): **Low–Medium confidence (inferred)** via backward extension of first-observed post-upgrade department (`98.19%` [`34,182 / 34,811`] vs. `92.69%` [`32,267 / 34,811`] naive baseline on a 6-month hold-out; `80.15%` [`2,540 / 3,169`] on `n = 29` movers vs. `19.72%` baseline; 10-month extrapolation unverified).
   - Pre-`2025-07-01` completed transfers & pre-extract hire period (`2013`–`2024-08`): **Lost for good** (`0` direct evidence).

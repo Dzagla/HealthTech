@@ -1,0 +1,47 @@
+                                                                                    QUERY PLAN                                                                                    
+----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+ Sort  (cost=843984.54..843985.93 rows=555 width=136) (actual time=22655.605..22750.409 rows=300 loops=1)
+   Sort Key: (count(DISTINCT e.encounter_id)) DESC, (upper(replace(btrim(d.icd10_code), '.'::text, ''::text))), (upper(btrim(p.cpt_code)))
+   Sort Method: quicksort  Memory: 62kB
+   Buffers: shared hit=1731 read=68032, temp read=132912 written=133375
+   ->  GroupAggregate  (cost=483784.13..843959.24 rows=555 width=136) (actual time=19805.535..22749.706 rows=300 loops=1)
+         Group Key: (upper(replace(btrim(d.icd10_code), '.'::text, ''::text))), (upper(btrim(p.cpt_code)))
+         Buffers: shared hit=1728 read=68032, temp read=132912 written=133375
+         ->  Gather Merge  (cost=483784.13..809038.20 rows=2792684 width=146) (actual time=19752.078..21816.162 rows=2844216 loops=1)
+               Workers Planned: 2
+               Workers Launched: 2
+               Buffers: shared hit=1728 read=68032, temp read=132912 written=133375
+               ->  Sort  (cost=482784.11..485693.15 rows=1163618 width=146) (actual time=19714.581..20050.615 rows=948072 loops=3)
+                     Sort Key: (upper(replace(btrim(d.icd10_code), '.'::text, ''::text))), (upper(btrim(p.cpt_code))), e.encounter_id
+                     Sort Method: external merge  Disk: 98176kB
+                     Buffers: shared hit=1728 read=68032, temp read=132912 written=133375
+                     Worker 0:  Sort Method: external merge  Disk: 101392kB
+                     Worker 1:  Sort Method: external merge  Disk: 98168kB
+                     ->  Parallel Hash Join  (cost=91249.51..190548.51 rows=1163618 width=146) (actual time=7605.380..11142.257 rows=948072 loops=3)
+                           Hash Cond: (d.encounter_id = e.encounter_id)
+                           Buffers: shared hit=1596 read=68032, temp read=58500 written=58860
+                           ->  Parallel Seq Scan on diagnoses d  (cost=0.00..46497.72 rows=1276972 width=48) (actual time=0.083..398.888 rows=1022448 loops=3)
+                                 Buffers: shared hit=288 read=33440
+                           ->  Parallel Hash  (cost=77179.95..77179.95 rows=631885 width=54) (actual time=5889.146..5889.152 rows=505508 loops=3)
+                                 Buckets: 131072  Batches: 32  Memory Usage: 5280kB
+                                 Buffers: shared hit=1248 read=34592, temp read=18033 written=31984
+                                 ->  Parallel Hash Join  (cost=36551.40..77179.95 rows=631885 width=54) (actual time=2274.137..3228.663 rows=505508 loops=3)
+                                       Hash Cond: (p.encounter_id = e.encounter_id)
+                                       Buffers: shared hit=1248 read=34592, temp read=18033 written=18180
+                                       ->  Parallel Seq Scan on procedures p  (cost=0.00..23918.85 rows=631885 width=50) (actual time=0.166..377.567 rows=505508 loops=3)
+                                             Buffers: shared hit=288 read=17312
+                                       ->  Parallel Hash  (cost=25174.40..25174.40 rows=693440 width=4) (actual time=1484.558..1484.559 rows=554752 loops=3)
+                                             Buckets: 262144  Batches: 16  Memory Usage: 6176kB
+                                             Buffers: shared hit=960 read=17280, temp written=4672
+                                             ->  Parallel Seq Scan on encounters e  (cost=0.00..25174.40 rows=693440 width=4) (actual time=855.454..1065.563 rows=554752 loops=3)
+                                                   Buffers: shared hit=960 read=17280
+ Planning:
+   Buffers: shared hit=298
+ Planning Time: 1.458 ms
+ JIT:
+   Functions: 57
+   Options: Inlining true, Optimization true, Expressions true, Deforming true
+   Timing: Generation 3.103 ms, Inlining 876.309 ms, Optimization 829.125 ms, Emission 861.317 ms, Total 2569.853 ms
+ Execution Time: 22781.955 ms
+(43 rows)
+

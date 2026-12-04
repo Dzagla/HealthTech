@@ -1,9 +1,9 @@
 # Provider department history: how much is recoverable?
 
 ## Summary (3 lines, numbers)
-1. **Partially recoverable — never complete before `2025-07-01`:** Post-upgrade encounter history (`2025-07-01`–`2026-08-31`, `81,254` encounters, `58.6%` of extract) is **100% directly observable** at encounter grain (`encounters.department_id`) and reveals `29` of `318` providers (`9.12%`) moved departments, leaving `3,649 / 81,106` (`4.50%`) post-upgrade encounters misattributed if you trust `providers.department_id`.
-2. **Pre-upgrade (`2024-09-01`–`2025-06-30`, `57,434` encounters, `41.4%`) has zero direct department evidence** (`0` populated encounter or procedure departments) and relies on backward inference from the provider's first post-upgrade department (`98.19%` overall / `80.15%` mover accuracy in a 6-month hold-out test vs. `92.69%` / `19.72%` using current `providers.department_id`).
-3. **Any transfer completed before `2025-07-01` (or round-trip inside a gap) is lost for good:** All `318` providers were hired before the upgrade (`2013-09-25`–`2024-07-29`), and `28` providers (`5,134` pre-upgrade encounters) already show a different first post-upgrade department than their current `providers.department_id`.
+1. **Partially recoverable — never complete before `2025-07-01`:** Post-upgrade encounter history (`2025-07-01`–`2026-08-31`, `81,254` encounters, `58.6%` of sample extract) is **100% directly observable** at encounter grain (`encounters.department_id`) and reveals `29` of `318` providers (`9.12%`) moved departments, leaving `3,649 / 81,106` (`4.50%`) post-upgrade encounters misattributed by `providers.department_id`.
+2. **Pre-upgrade (`2024-09-01`–`2025-06-30`, `57,434` encounters, `41.4%`) has zero direct department evidence** (`0` populated encounter or procedure departments). Backward extension from the first post-upgrade observation adds only `+5.50` percentage points over the naive `providers.department_id` baseline in a 6-month hold-out (`98.19%` [`34,182 / 34,811`] vs. `92.69%` [`32,267 / 34,811`] baseline, driven by the `289` non-moving providers; among the `n = 29` movers, accuracy rises from `19.72%` [`625 / 3,169`] to `80.15%` [`2,540 / 3,169`]).
+3. **Extrapolating a 6-month hold-out across a 10-month blind gap carries Low–Medium confidence:** Any transfer completed before `2025-07-01` (or round-trip inside the gap) is lost for good—all `318` providers were hired before the upgrade (`2013-09-25`–`2024-07-29`), and `28` providers (`5,134` pre-upgrade encounters) already show a different first post-upgrade department than their current `providers.department_id`.
 
 ## What the source stores
 - Per [source/schema.sql](../source/schema.sql#L26), `clinical.providers.department_id` stores **current department only**—every transfer overwrites the previous value with no history or effective-date table.
@@ -30,13 +30,13 @@ Implemented in [21_load_dim_provider_type2.sql](../02_reporting_layer/load/21_lo
 ## Validation (hold-out test and accuracy)
 To measure backward-inference accuracy empirically, we hid `encounters.department_id` for the first 6 post-upgrade months (`2025-07-01`–`2025-12-31`, `34,811` encounters) and predicted each encounter's department using only data from `>= 2026-01-01` (vs. naive `providers.department_id`):
 
-| Segment (`2025-07-01`..`2025-12-31`) | Hold-out encounters | Naive `providers.department_id` accuracy | Backward extension from first-observed `>= 2026-01-01` |
-|---|---:|---:|---:|
-| Non-movers (`289` providers) | 31,642 | 100.00% | 100.00% |
-| Post-upgrade movers (`29` providers) | 3,169 | 19.72% | **80.15%** |
-| **All valid providers (`318`)** | **34,811** | **92.69%** (`32,267 / 34,811`) | **98.19%** (`34,182 / 34,811`) |
+| Segment (`2025-07-01`..`2025-12-31`, 6-month hold-out) | Hold-out encounters | Naive `providers.department_id` baseline | Backward extension from first-observed `>= 2026-01-01` | Gain over baseline |
+|---|---:|---:|---:|---:|
+| Non-movers (`289` providers, `90.9%` of staff) | 31,642 | 100.00% (`31,642 / 31,642`) | 100.00% (`31,642 / 31,642`) | +0.00 pp |
+| Post-upgrade movers (`n = 29` providers, `9.1%` of staff) | 3,169 | 19.72% (`625 / 3,169`) | **80.15%** (`2,540 / 3,169`) | +60.43 pp |
+| **All valid providers (`318`)** | **34,811** | **92.69%** (`32,267 / 34,811`) | **98.19%** (`34,182 / 34,811`) | **+5.50 pp** |
 
-- For `28` of the `29` movers (`5,134` pre-upgrade encounters), extending first-observed post-upgrade department differs from extending current `providers.department_id`—and hold-out testing shows backward extension improves mover accuracy from `19.72%` to `80.15%`.
+- **Why confidence is NOT overstated:** The overall `98.19%` figure is dominated by the `289` non-moving providers (`90.9%` of encounters), and the naive baseline already scores `92.69%`. The mover improvement (`80.15%`) rests on a small sample of `n = 29` observed movers (only `28` where rules differ pre-upgrade, `5,134` pre-upgrade encounters) and tests a **6-month** lookback (`2025-07-01`–`2025-12-31`), whereas applying it to `2024-09-01`–`2025-06-30` extrapolates across **10 months**—so unrecorded pre-`2025-07-01` transfers remain unmeasurable.
 
 ## What is lost for good
 - **Pre-`2025-07-01` transfers:** Any provider who transferred into the department we first see on `2025-07-01` (or completed a round-trip transfer between `hired_at` and `2025-06-30`) leaves zero trace in `clinical.*`.
@@ -49,7 +49,7 @@ To measure backward-inference accuracy empirically, we hid `encounters.departmen
 | Period | Providers affected | Recoverable? | Method | Accuracy measured | Confidence |
 |---|---|---|---|---|---|
 | Pre-hire to `2024-08-31` (outside extract) | 318 (`hired_at` `2013-09-25`..`2024-07-29`) | **Lost** | None (before extract window) | Unmeasurable | **None / Lost** |
-| `2024-09-01` – `2025-06-30` (pre-upgrade) | 318 (`57,342` valid-provider enc.) | **Inferred only** | Backward extension of first post-upgrade dept (`inferred_from_first_observed`) | `98.19%` on 6-month hold-out (`80.15%` on movers; assumes ≤1 move/window) | **Medium** (Low for long-tenured movers) |
+| `2024-09-01` – `2025-06-30` (10-month pre-upgrade gap) | 318 (`57,342` valid-provider enc.) | **Inferred only** | Backward extension of first post-upgrade dept (`inferred_from_first_observed`) | `98.19%` (`34,182 / 34,811`) vs. `92.69%` baseline on 6-mo hold-out (`80.15%`, `2,540 / 3,169` on `n=29` movers); **10-mo extrapolation unverified** | **Low–Medium** (Low for movers/long gaps; Medium for non-movers) |
 | `2025-07-01` – `2026-08-31` (post-upgrade) | 318 (`81,106` valid-provider enc.) | **Yes (recovered)** | Direct `encounters.department_id` + monthly-mode SCD2 spells (`observed_from_encounters`) | `100%` observed at encounter grain | **High** |
 | `2026-09-01` onward (ongoing refreshes) | All active/new providers | **Yes (tracked)** | Nightly SCD Type 2 diff on `providers.department_id` + `encounters.department_id` | Exact to nightly refresh cadence (1-day resolution) | **High** |
 

@@ -1,0 +1,14 @@
+                                                         QUERY PLAN                                                          
+-----------------------------------------------------------------------------------------------------------------------------
+ Sort  (cost=23.34..24.09 rows=300 width=98) (actual time=0.228..0.241 rows=300 loops=1)
+   Sort Key: encounter_count DESC, norm_icd10_code, norm_cpt_code
+   Sort Method: quicksort  Memory: 62kB
+   Buffers: shared hit=14
+   ->  Seq Scan on agg_dx_proc_pair_counts  (cost=0.00..11.00 rows=300 width=98) (actual time=0.011..0.052 rows=300 loops=1)
+         Buffers: shared hit=8
+ Planning:
+   Buffers: shared hit=89
+ Planning Time: 0.223 ms
+ Execution Time: 0.277 ms
+(10 rows)
+

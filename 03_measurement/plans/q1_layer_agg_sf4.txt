@@ -1,0 +1,14 @@
+                                                                QUERY PLAN                                                                
+------------------------------------------------------------------------------------------------------------------------------------------
+ Sort  (cost=66.78..68.94 rows=864 width=44) (actual time=0.791..0.825 rows=864 loops=1)
+   Sort Key: adm_month, specialty_name, visit_type
+   Sort Method: quicksort  Memory: 86kB
+   Buffers: shared hit=22
+   ->  Seq Scan on agg_encounters_month_specialty_visit  (cost=0.00..24.64 rows=864 width=44) (actual time=0.010..0.156 rows=864 loops=1)
+         Buffers: shared hit=16
+ Planning:
+   Buffers: shared hit=98
+ Planning Time: 0.379 ms
+ Execution Time: 0.892 ms
+(10 rows)
+

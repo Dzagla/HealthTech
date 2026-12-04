@@ -10,7 +10,7 @@ Under PostgreSQL's default `READ COMMITTED` isolation level, each statement in a
 1. Session A and Session B both run `DELETE FROM fact_encounter WHERE admission_date BETWEEN ...`, each locking/deleting the old rows.
 2. Session A `INSERT`s the new rows and `COMMIT`s; Session B's `INSERT` then either fails on `UNIQUE (encounter_id)` or—without a unique key—**silently inserts duplicate rows**, or leaves an empty window if snapshots interleave across separate transactions.
 
-*(Reproduced live in [tests/race_condition_demo.md](../tests/race_condition_demo.md): two interleaved `READ COMMITTED` sessions on a 100-row throwaway window produced `DELETE 100`/`INSERT 100` + `DELETE 0`/`INSERT 100` = `200` rows / `20000.00`; adding `pg_try_advisory_lock(42004200)` + `UNIQUE` + `ON CONFLICT` yielded `skipped_locked` on Session B and exact `100` rows / `10000.00`.)*
+*(Verified both ways in [tests/race_condition_demo.md](../tests/race_condition_demo.md): two interleaved `READ COMMITTED` sessions on a 100-row throwaway window produced `DELETE 100`/`INSERT 100` + `DELETE 0`/`INSERT 100` = `200` rows / `20000.00`; and two live overlapping `90_refresh_all.sql` sessions against the real `12×` pipeline yielded `run_id = 1` (`success`) and `run_id = 2` (`skipped_locked`, message `'Skipped: another refresh holds advisory lock 42004200'`), plus a deliberate `:ERROR`-trap test yielding `run_id = 3` (`status = 'failed'`, exit `3`, zero orphaned advisory locks).)*
 
 ## Decision
 

@@ -1,0 +1,25 @@
+                                                                                           QUERY PLAN                                                                                           
+------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+ GroupAggregate  (cost=22702.36..25373.98 rows=26280 width=84) (actual time=276.322..326.741 rows=864 loops=1)
+   Group Key: ((date_trunc('month'::text, (e.admission_date)::timestamp with time zone))::date), (COALESCE(s.specialty_name, 'Unknown'::text)), (lower(btrim(e.visit_type)))
+   Buffers: shared hit=1562, temp read=746 written=748
+   ->  Sort  (cost=22702.36..23049.08 rows=138688 width=72) (actual time=276.276..309.734 rows=138688 loops=1)
+         Sort Key: ((date_trunc('month'::text, (e.admission_date)::timestamp with time zone))::date), (COALESCE(s.specialty_name, 'Unknown'::text)), (lower(btrim(e.visit_type))), e.patient_id
+         Sort Method: external merge  Disk: 5968kB
+         Buffers: shared hit=1562, temp read=746 written=748
+         ->  Hash Left Join  (cost=1.27..5166.38 rows=138688 width=72) (actual time=0.062..107.632 rows=138688 loops=1)
+               Hash Cond: (e.specialty_id = s.specialty_id)
+               Buffers: shared hit=1553
+               ->  Seq Scan on encounters e  (cost=0.00..2938.88 rows=138688 width=22) (actual time=0.003..8.653 rows=138688 loops=1)
+                     Buffers: shared hit=1552
+               ->  Hash  (cost=1.12..1.12 rows=12 width=18) (actual time=0.008..0.009 rows=12 loops=1)
+                     Buckets: 1024  Batches: 1  Memory Usage: 9kB
+                     Buffers: shared hit=1
+                     ->  Seq Scan on specialties s  (cost=0.00..1.12 rows=12 width=18) (actual time=0.003..0.004 rows=12 loops=1)
+                           Buffers: shared hit=1
+ Planning:
+   Buffers: shared hit=138
+ Planning Time: 0.335 ms
+ Execution Time: 327.564 ms
+(21 rows)
+

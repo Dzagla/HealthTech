@@ -1,0 +1,42 @@
+                                                                                                 QUERY PLAN                                                                                                  
+-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+ Sort  (cost=5900.02..5900.05 rows=13 width=61) (actual time=192.259..194.261 rows=12 loops=1)
+   Sort Key: (round(((100.0 * (count(*) FILTER (WHERE fe.is_readmitted_30d))::numeric) / (NULLIF(count(*), 0))::numeric), 2)) DESC, (count(*)) DESC
+   Sort Method: quicksort  Memory: 25kB
+   Buffers: shared hit=298
+   ->  Finalize GroupAggregate  (cost=5896.22..5899.78 rows=13 width=61) (actual time=192.205..194.232 rows=12 loops=1)
+         Group Key: ds.specialty_name
+         Buffers: shared hit=292
+         ->  Gather Merge  (cost=5896.22..5899.26 rows=26 width=29) (actual time=192.190..194.202 rows=36 loops=1)
+               Workers Planned: 2
+               Workers Launched: 2
+               Buffers: shared hit=292
+               ->  Sort  (cost=4896.20..4896.23 rows=13 width=29) (actual time=188.930..188.934 rows=12 loops=3)
+                     Sort Key: ds.specialty_name
+                     Sort Method: quicksort  Memory: 25kB
+                     Buffers: shared hit=292
+                     Worker 0:  Sort Method: quicksort  Memory: 25kB
+                     Worker 1:  Sort Method: quicksort  Memory: 25kB
+                     ->  Partial HashAggregate  (cost=4895.83..4895.96 rows=13 width=29) (actual time=188.871..188.876 rows=12 loops=3)
+                           Group Key: ds.specialty_name
+                           Batches: 1  Memory Usage: 24kB
+                           Buffers: shared hit=274
+                           Worker 0:  Batches: 1  Memory Usage: 24kB
+                           Worker 1:  Batches: 1  Memory Usage: 24kB
+                           ->  Hash Join  (cost=1.59..4000.25 rows=119410 width=14) (actual time=0.089..120.967 rows=95745 loops=3)
+                                 Hash Cond: (fe.specialty_sk = ds.specialty_sk)
+                                 Buffers: shared hit=274
+                                 ->  Parallel Index Only Scan using ix_fact_enc_readm_eligible on fact_encounter fe  (cost=0.30..3583.33 rows=119410 width=5) (actual time=0.027..54.379 rows=95745 loops=3)
+                                       Heap Fetches: 0
+                                       Buffers: shared hit=241
+                                 ->  Hash  (cost=1.13..1.13 rows=13 width=17) (actual time=0.026..0.027 rows=13 loops=3)
+                                       Buckets: 1024  Batches: 1  Memory Usage: 9kB
+                                       Buffers: shared hit=3
+                                       ->  Seq Scan on dim_specialty ds  (cost=0.00..1.13 rows=13 width=17) (actual time=0.014..0.016 rows=13 loops=3)
+                                             Buffers: shared hit=3
+ Planning:
+   Buffers: shared hit=376
+ Planning Time: 0.756 ms
+ Execution Time: 194.383 ms
+(38 rows)
+

@@ -34,49 +34,47 @@ WHERE reporting.dim_department.department_name IS DISTINCT FROM EXCLUDED.departm
    OR reporting.dim_department.hospital_id IS DISTINCT FROM EXCLUDED.hospital_id
    OR reporting.dim_department.hospital_name IS DISTINCT FROM EXCLUDED.hospital_name;
 
--- 3. dim_patient (Type 1; standardises sex drift and flags suspected duplicate patient_ids)
+-- 3. dim_patient (Type 1; de-identified — standardises sex drift and flags suspected duplicate patient_ids without storing name/DOB PII)
 INSERT INTO reporting.dim_patient (
-    patient_sk, patient_id, first_name, last_name, date_of_birth,
+    patient_sk, patient_id, birth_year, age_band,
     sex_raw, sex_standard, city, region, registered_at,
-    is_suspected_duplicate, canonical_person_key
+    is_suspected_duplicate, canonical_person_hash
 )
 VALUES (
-    -1, -1, 'Unknown', 'Patient', NULL,
+    -1, -1, NULL, 'Unknown',
     NULL, 'Unknown', NULL, NULL, NULL,
     false, 'unknown'
 )
 ON CONFLICT (patient_id) DO NOTHING;
 
 INSERT INTO reporting.dim_patient (
-    patient_id, first_name, last_name, date_of_birth,
+    patient_id, birth_year, age_band,
     sex_raw, sex_standard, city, region, registered_at,
-    is_suspected_duplicate, canonical_person_key
+    is_suspected_duplicate, canonical_person_hash
 )
-SELECT patient_id, first_name, last_name, date_of_birth,
+SELECT patient_id, birth_year, age_band,
        sex_raw, sex_standard, city, region, registered_at,
-       is_suspected_duplicate, canonical_person_key
+       is_suspected_duplicate, canonical_person_hash
 FROM reporting_staging.stg_patients
 ON CONFLICT (patient_id) DO UPDATE
-SET first_name             = EXCLUDED.first_name,
-    last_name              = EXCLUDED.last_name,
-    date_of_birth          = EXCLUDED.date_of_birth,
+SET birth_year             = EXCLUDED.birth_year,
+    age_band               = EXCLUDED.age_band,
     sex_raw                = EXCLUDED.sex_raw,
     sex_standard           = EXCLUDED.sex_standard,
     city                   = EXCLUDED.city,
     region                 = EXCLUDED.region,
     registered_at          = EXCLUDED.registered_at,
     is_suspected_duplicate = EXCLUDED.is_suspected_duplicate,
-    canonical_person_key   = EXCLUDED.canonical_person_key
-WHERE reporting.dim_patient.first_name IS DISTINCT FROM EXCLUDED.first_name
-   OR reporting.dim_patient.last_name IS DISTINCT FROM EXCLUDED.last_name
-   OR reporting.dim_patient.date_of_birth IS DISTINCT FROM EXCLUDED.date_of_birth
+    canonical_person_hash  = EXCLUDED.canonical_person_hash
+WHERE reporting.dim_patient.birth_year IS DISTINCT FROM EXCLUDED.birth_year
+   OR reporting.dim_patient.age_band IS DISTINCT FROM EXCLUDED.age_band
    OR reporting.dim_patient.sex_raw IS DISTINCT FROM EXCLUDED.sex_raw
    OR reporting.dim_patient.sex_standard IS DISTINCT FROM EXCLUDED.sex_standard
    OR reporting.dim_patient.city IS DISTINCT FROM EXCLUDED.city
    OR reporting.dim_patient.region IS DISTINCT FROM EXCLUDED.region
    OR reporting.dim_patient.registered_at IS DISTINCT FROM EXCLUDED.registered_at
    OR reporting.dim_patient.is_suspected_duplicate IS DISTINCT FROM EXCLUDED.is_suspected_duplicate
-   OR reporting.dim_patient.canonical_person_key IS DISTINCT FROM EXCLUDED.canonical_person_key;
+   OR reporting.dim_patient.canonical_person_hash IS DISTINCT FROM EXCLUDED.canonical_person_hash;
 
 -- 4. dim_visit_type (Type 1)
 INSERT INTO reporting.dim_visit_type (visit_type_sk, visit_type_code, visit_type_label)

@@ -1,32 +1,32 @@
 # Memo to Efua
 
 **From:** Analytics Engineering  
-**Date:** 2026-12-03  
-**Subject:** Reporting layer ready — risks, speed results, and policy sign-off
+**Date:** 2026-12-04  
+**Subject:** Reporting layer ready — penalty risks, costs, speed, and sign-off
 
-Switch leadership reports to the new reporting area, keep all data in our relational database (do not alter the clinical system or move to MongoDB), and confirm which returns count toward next year's readmission penalty.
+Move leadership dashboards onto our new relational reporting area (keep clinical tables intact, reject MongoDB) and confirm which hospital returns count toward next year's readmission penalty.
 
 ## What I found
 
-1. **Billing labels contradict payments:** Bills tagged `outstanding` hold \$36.8M in payments; 9,056 zero-payment bills are tagged `paid`. Reports sum actual charges (\$265.3M) and collections (\$183.6M), keeping 311 unlinked bills (\$636k) visible.
-2. **Readmission definition holes threaten penalties:** *"Any return within 30 days"* includes outpatient visits, 1,645 planned readmissions, 8,206 transfers, 747 visits after a deceased discharge, 565 open stays, and 5,812 late-August discharges missing a 30-day window; 84% of returns switch specialties.
-3. **Coding splits and duplicate patients:** Inconsistent dots split 17 of 20 diagnosis codes; 431–462 duplicate patient records slightly inflate patient counts.
-4. **Provider history is partially recoverable:** Before 1 July 2025, only current departments were saved—earlier moves are lost for good. From 1 July 2025, visits record true departments (29 of 318 providers moved, causing 4.5% error without tracking). Inferring earlier assignments from first post-upgrade visits scored 98% accuracy overall (80% for movers) in validation.
+1. **Readmission rules carry penalty risk:** Counting any 30-day return reports **23.74%** at production scale (`23.58%` at 3×), versus **26.54%** (`25.96%` at 3×) for eligible stays—excluding outpatient visits, 1,645 planned returns, 8,206 transfers, 747 post-death records, 565 open stays, and 5,812 August 2026 discharges missing 30-day follow-up (84% switch specialties).
+2. **Billing labels contradict payments:** Bills tagged `outstanding` hold 36.8M paid; 9,056 zero-payment bills say `paid`. Reports sum charges (265.3M) and collections (183.6M), keeping 311 unlinked bills (636k) visible. Numbers lack currency labels; NHIS claims and Ghanaian hospitals point to cedis (`GHS`), unconfirmed.
+3. **Coding splits and duplicates:** Inconsistent dots split 17 of 20 diagnoses; 431–462 duplicate patients slightly inflate counts.
+4. **Provider history (`29` movers):** Pre-July 2025 transfers are lost. Since July 2025, 29 of 318 doctors moved. Extending post-upgrade departments backward scored 98.2% overall (vs. 92.7% naive) and 80.2% on those 29 movers (vs. 19.7%).
 
 ## What I built
 
-| What you asked for | Status | Evidence |
+| Goal | Status | Evidence |
 |---|---|---|
-| Instant meeting answers | Built & tested (4× & 3×) | 1.4–31.5 ms at 555k visits; 1.3–82.2 ms at 1.66M visits (vs. 3.3–20.6 s before) |
-| Clinical system untouched | Enforced | Read-only 02:00 UTC copy (7 min at 3× scale); analysts isolated |
-| Provider history tracked | Built | Ongoing moves tracked; pre-July 2025 flagged inferred |
-| Documented schedule | Built | Runbook, automated checks, primary and backup owners |
+| Fast meeting answers | Tested (`4×`, `12×`) | `1.4–31.5 ms` (`555k` visits), `1.5–87.2 ms` (`1.66M`, `119 ms` cold) vs. `1.6–20.6 s` |
+| Clinical safety | Enforced | Live tables untouched; 02:00 UTC copy (`~2 min` now, `6.6 min` at 3×) shares one processor |
+| Provider history | Built | Post-July moves saved; pre-July flagged inferred |
+| Storage & freshness | Documented | Adds `473 MB` (`4×` vs. `319 MB`) / `1,425 MB` (`12×` vs. `935 MB`); 24h max lag |
 
 ## What I recommend
 
-Move leadership dashboards onto the reporting area now using closed inpatient stays (excluding planned returns, transfers, and deaths) for readmissions. Reject shortcuts on the clinical database and reject MongoDB: cross-hospital analytics rely on linking patients, visits, diagnoses, and bills in one relational database, costing under seven minutes nightly at 02:00 UTC and two named owners.
+Switch executive reports now using eligible closed stays for readmissions. Stay relational: MongoDB fails cross-hospital reporting, and shortcuts failed testing (`4.6–24.3 s` at 3×). Assign primary and backup staff to the runbook owner slots.
 
 ## What I could not stand behind
 
-- **Moves before 1 July 2025:** Permanently unrecoverable; earlier compliance figures carry an *inferred* flag.
-- **Clinical edge cases:** Why 747 sample visits follow a deceased discharge, whether 420 identical bills are valid split charges, and whether emergency or against-advice returns count toward penalties.
+- **Pre-July 2025 moves:** Unrecoverable; older compliance shares extrapolate 6 months across 10 blind months (`inferred`).
+- **Clinical & load gaps:** Why 747 visits follow deceased discharges, whether 420 twin bills are splits, confirmed currency (`GHS`), overnight contention during 6.6-minute refreshes, and emergency or against-advice penalty rules.

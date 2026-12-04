@@ -1,0 +1,38 @@
+                                                                      QUERY PLAN                                                                       
+-------------------------------------------------------------------------------------------------------------------------------------------------------
+ Incremental Sort  (cost=82627.79..92106.50 rows=936 width=97) (actual time=1292.193..1589.415 rows=336 loops=1)
+   Sort Key: dd.month_start_date, (round(sum(fb.charge_amount), 2)) DESC
+   Presorted Key: dd.month_start_date
+   Full-sort Groups: 9  Sort Method: quicksort  Average Memory: 28kB  Peak Memory: 28kB
+   Buffers: shared hit=226 read=6407, temp read=3127 written=3139
+   ->  GroupAggregate  (cost=82494.48..92076.04 rows=936 width=97) (actual time=1249.620..1588.880 rows=336 loops=1)
+         Group Key: dd.month_start_date, ds.specialty_name
+         Buffers: shared hit=220 read=6407, temp read=3127 written=3139
+         ->  Sort  (cost=82494.48..83860.60 rows=546448 width=34) (actual time=1248.676..1451.176 rows=546448 loops=1)
+               Sort Key: dd.month_start_date, ds.specialty_name, fb.encounter_id
+               Sort Method: external merge  Disk: 25016kB
+               Buffers: shared hit=220 read=6407, temp read=3127 written=3139
+               ->  Hash Join  (cost=70.96..15473.73 rows=546448 width=34) (actual time=0.581..401.404 rows=546448 loops=1)
+                     Hash Cond: (fb.specialty_sk = ds.specialty_sk)
+                     Buffers: shared hit=214 read=6407
+                     ->  Hash Join  (cost=69.67..13570.39 rows=546448 width=25) (actual time=0.556..288.677 rows=546448 loops=1)
+                           Hash Cond: (fb.billed_date_key = dd.date_key)
+                           Buffers: shared hit=213 read=6407
+                           ->  Seq Scan on fact_billing fb  (cost=0.00..12063.48 rows=546448 width=25) (actual time=0.021..67.926 rows=546448 loops=1)
+                                 Buffers: shared hit=192 read=6407
+                           ->  Hash  (cost=42.63..42.63 rows=2163 width=8) (actual time=0.509..0.510 rows=2163 loops=1)
+                                 Buckets: 4096  Batches: 1  Memory Usage: 117kB
+                                 Buffers: shared hit=21
+                                 ->  Seq Scan on dim_date dd  (cost=0.00..42.63 rows=2163 width=8) (actual time=0.003..0.216 rows=2163 loops=1)
+                                       Buffers: shared hit=21
+                     ->  Hash  (cost=1.13..1.13 rows=13 width=17) (actual time=0.013..0.014 rows=13 loops=1)
+                           Buckets: 1024  Batches: 1  Memory Usage: 9kB
+                           Buffers: shared hit=1
+                           ->  Seq Scan on dim_specialty ds  (cost=0.00..1.13 rows=13 width=17) (actual time=0.005..0.006 rows=13 loops=1)
+                                 Buffers: shared hit=1
+ Planning:
+   Buffers: shared hit=325
+ Planning Time: 0.813 ms
+ Execution Time: 1592.521 ms
+(34 rows)
+

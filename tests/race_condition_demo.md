@@ -40,10 +40,14 @@ Evaluated in [ADR-005](../04_decisions/ADR-005-refresh-concurrency.md):
 
 ## Same interleaving, after the fix (counts)
 
-Reset `reporting_staging.demo_race_fact` to `100` rows (`10000.00`) with `ALTER TABLE ... ADD CONSTRAINT uq_demo_race_enc UNIQUE (encounter_id);` and ran both concurrent sessions wrapped with `pg_try_advisory_lock(42004200)`:
-- **Fixed Session A:** acquired lock, `INSERT 0 100` (`ON CONFLICT DO UPDATE`), slept `2s`, `COMMIT`, `unlocked = t`
-- **Fixed Session B (started `0.6s` later):** `pg_try_advisory_lock(42004200)` returned `false` -> `session_b_status = skipped_locked`
-- **After fix:** **`100` rows, `10000.00` total amount** (exact; throwaway table dropped cleanly after test)
+1. **Throwaway table check (`reporting_staging.demo_race_fact`):** Reset to `100` rows (`10000.00`) with `ALTER TABLE ... ADD CONSTRAINT uq_demo_race_enc UNIQUE (encounter_id);` and ran both concurrent sessions wrapped with `pg_try_advisory_lock(42004200)`:
+   - **Fixed Session A:** acquired lock, `INSERT 0 100` (`ON CONFLICT DO UPDATE`), slept `2s`, `COMMIT`, `unlocked = t`
+   - **Fixed Session B (started `0.6s` later):** `pg_try_advisory_lock(42004200)` returned `false` -> `session_b_status = skipped_locked`
+   - **After fix:** **`100` rows, `10000.00` total amount** (exact; throwaway table dropped cleanly after test)
+2. **Live `90_refresh_all.sql` two-session verification (on `12×` DB):**
+   - Session A held `pg_advisory_lock(42004200)` for `4s` while Session B executed `/tmp/02_reporting_layer/load/90_refresh_all.sql`:
+   - `reporting.etl_run_log` recorded `run_id = 2 | status = 'skipped_locked' | error_text = 'Skipped: another refresh holds advisory lock 42004200'` and exited cleanly without modifying any reporting table.
+   - Separately verified `90_refresh_all.sql` failure handling (`SELECT 1/0;` injected into temp copy of `10_staging.sql`): `etl_run_log` recorded `run_id = 3 | status = 'failed' | error_text = 'division by zero'`, `remaining_locks = 0`, exit code `3`.
 
 ## What the fix does NOT protect against
 

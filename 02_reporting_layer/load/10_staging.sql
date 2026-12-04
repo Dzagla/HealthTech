@@ -29,14 +29,20 @@ SELECT provider_id,
        hired_at
 FROM clinical.providers;
 
--- Standardise 10-way sex drift (F-05) and flag suspected duplicate patient records without dropping raw IDs.
+-- Standardise 10-way sex drift (F-05) and compute de-identified age_band + one-way person hash (no plaintext name/DOB stored in reporting.*).
 DROP TABLE IF EXISTS reporting_staging.stg_patients;
 CREATE UNLOGGED TABLE reporting_staging.stg_patients AS
 WITH cleaned AS (
     SELECT patient_id,
-           COALESCE(NULLIF(BTRIM(first_name), ''), 'Unknown') AS first_name,
-           COALESCE(NULLIF(BTRIM(last_name), ''), 'Unknown') AS last_name,
-           date_of_birth,
+           EXTRACT(YEAR FROM date_of_birth)::smallint AS birth_year,
+           CASE
+               WHEN date_of_birth IS NULL THEN 'Unknown'
+               WHEN EXTRACT(YEAR FROM AGE(DATE '2026-08-31', date_of_birth)) < 18 THEN '0-17'
+               WHEN EXTRACT(YEAR FROM AGE(DATE '2026-08-31', date_of_birth)) < 35 THEN '18-34'
+               WHEN EXTRACT(YEAR FROM AGE(DATE '2026-08-31', date_of_birth)) < 50 THEN '35-49'
+               WHEN EXTRACT(YEAR FROM AGE(DATE '2026-08-31', date_of_birth)) < 65 THEN '50-64'
+               ELSE '65+'
+           END AS age_band,
            sex AS sex_raw,
            CASE UPPER(BTRIM(COALESCE(sex, '')))
                WHEN 'F' THEN 'F'
@@ -50,13 +56,16 @@ WITH cleaned AS (
            BTRIM(city) AS city,
            BTRIM(region) AS region,
            registered_at,
-           LOWER(BTRIM(COALESCE(first_name, ''))) || '|' ||
-           LOWER(BTRIM(COALESCE(last_name, ''))) || '|' ||
-           COALESCE(date_of_birth::text, '') AS canonical_person_key
+           ENCODE(SHA256(CONVERT_TO(
+               LOWER(BTRIM(COALESCE(first_name, ''))) || '|' ||
+               LOWER(BTRIM(COALESCE(last_name, ''))) || '|' ||
+               COALESCE(date_of_birth::text, ''),
+               'UTF8'
+           )), 'hex') AS canonical_person_hash
     FROM clinical.patients
 )
 SELECT *,
-       (COUNT(*) OVER (PARTITION BY canonical_person_key) > 1) AS is_suspected_duplicate
+       (COUNT(*) OVER (PARTITION BY canonical_person_hash) > 1) AS is_suspected_duplicate
 FROM cleaned;
 
 DROP TABLE IF EXISTS reporting_staging.stg_encounters;

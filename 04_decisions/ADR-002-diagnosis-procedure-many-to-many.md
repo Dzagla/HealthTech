@@ -20,7 +20,7 @@ SELECT ROUND(SUM(fb.charge_amount), 2) AS true_total_charged,
         JOIN reporting.bridge_encounter_procedure bp ON bp.encounter_sk = fb2.encounter_sk) AS inflated_charged_if_joined
 FROM reporting.fact_billing fb;
 ```
-- **Observed proof result:** True `fact_billing` = `136,612` rows and **`$265,274,207.01`** charged; joining through both bridges inflates to `235,882` rows and **`$461,378,978.74`** (+73.9% phantom revenue).
+- **Observed proof result:** True `fact_billing` = `136,612` rows and **`265,274,207.01`** charged; joining through both bridges inflates to `235,882` rows and **`461,378,978.74`** (+73.9% phantom revenue; currency not declared in source schema).
 
 ## Decision
 
@@ -48,7 +48,7 @@ Model diagnoses and procedures as two separate unweighted bridge tables (`report
 
 ## Consequences
 
-- **What this buys:** Q4 never touches bridges (`$265,274,207.01` exact), Q2 collapses `37` dotted/undotted ICD-10 variants to `20` canonical codes (`C50.911` + `C50911` -> `C50911`, surfacing `C50911` + `96413` at `1,619` encounters), and Q2 executes in `1.109 ms` warm (`1.401 ms` cold) without double-counting. Analysts can still filter encounters by diagnosis/procedure via `EXISTS` on the bridges without inflating `fact_encounter` or `fact_billing` totals.
+- **What this buys:** Q4 never touches bridges (`265,274,207.01` exact), Q2 collapses `37` dotted/undotted ICD-10 variants to `20` canonical codes (`C50.911` + `C50911` -> `C50911`, surfacing `C50911` + `96413` at `1,619` encounters), and Q2 executes in `1.109 ms` warm (`1.401 ms` cold) without double-counting. Analysts can still filter encounters by diagnosis/procedure via `EXISTS` on the bridges without inflating `fact_encounter` or `fact_billing` totals.
 - **What this costs:** `48 MB` combined for both bridge tables + indexes (`96 kB` for `agg_dx_proc_pair_counts`), and extra load time in [23_load_bridges.sql](../02_reporting_layer/load/23_load_bridges.sql).
 - **What it costs the client if I am wrong:** If an analyst manually joins `fact_billing` directly to `bridge_encounter_diagnosis` without `EXISTS`, revenue still double-counts (must document and restrict analyst templates).
 - **What would make me revisit this:** If leadership later requests *"revenue by primary diagnosis"* with an approved clinical weighting rule (which can be added as a `weight` column on `bridge_encounter_diagnosis` without changing `fact_encounter` or `fact_billing`).

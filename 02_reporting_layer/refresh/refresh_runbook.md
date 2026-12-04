@@ -42,16 +42,13 @@ From the repository root:
     -f 02_reporting_layer/load/90_refresh_all.sql
   ```
 
-- **Option B — via `docker compose exec` (container-side `psql`, where `02_reporting_layer/` is streamed over stdin in fixed order):**
+- **Option B — via `docker compose exec` (container-side `psql`, copying `02_reporting_layer/` into `/tmp` so `90_refresh_all.sql` runs natively with `\ir`):**
   ```bash
-  for f in 10_staging.sql 20_load_dim_date.sql 21_load_dim_provider_type2.sql \
-           22_load_dim_other.sql 24_load_fact_encounter.sql 23_load_bridges.sql \
-           30_refresh_aggregates.sql; do
-    docker compose -f source/docker-compose.yml --env-file .env exec -T db \
-      psql -U healthtech -d healthtech -v ON_ERROR_STOP=1 < "02_reporting_layer/load/$f"
-  done
+  docker compose -f source/docker-compose.yml --env-file .env cp 02_reporting_layer db:/tmp/
+  docker compose -f source/docker-compose.yml --env-file .env exec -T db \
+    psql -U healthtech -d healthtech -v ON_ERROR_STOP=1 -f /tmp/02_reporting_layer/load/90_refresh_all.sql
   ```
-  *(Note: `make refresh` pipes `90_refresh_all.sql` into container `psql`; because `\i 02_reporting_layer/...` reads from the `psql` client host filesystem, Option A runs `90_refresh_all.sql` directly on the host while Option B streams each step into container `psql`.)*
+  *(Note: `90_refresh_all.sql` uses `\ir` relative includes and `:ERROR` traps so step failures log `status = 'failed'` with `error_text` in `reporting.etl_run_log` and release lock `42004200` before exiting non-zero.)*
 
 ## 4. Safe to re-run?
 - **Yes — fully idempotent.**
@@ -66,28 +63,31 @@ From the repository root:
 - If a second refresh starts while the first is still running, `pg_try_advisory_lock` returns `false`: the second job immediately logs `status = 'skipped_locked'` in `reporting.etl_run_log` and exits cleanly without touching any staging, dimension, fact, or aggregate table.
 - A missed refresh window is far cheaper for Dr. Mensah than a duplicated or half-empty window (see `04_decisions/ADR-005-refresh-concurrency.md`). Session-level advisory locks also auto-release if the ETL client crashes or disconnects.
 
+- **Shared-CPU clinical impact:** `10_staging.sql` holds only `ACCESS SHARE` (read-only) locks on `clinical.*`. On `12×` (`1.66M` encounters, `1 CPU`), `1,000` primary-key lookups on `clinical.encounters` measured `21.38 ms` alone vs. `11.39 ms` during `10_staging.sql` (zero lock blocking), though heavy `12×` refreshes (`398 s` total) still share CPU and disk I/O with bedside queries—hence scheduling at `02:00 UTC`.
+
 ## 6. Failure recovery
 
 | Symptom | Likely cause | What to do |
 |---|---|---|
 | `etl_run_log` shows `skipped_locked` | Previous refresh still running or a hung session holds lock `42004200` | Check `SELECT pid, state, query_start, query FROM pg_stat_activity WHERE pid IN (SELECT pid FROM pg_locks WHERE objid = 42004200);`. Wait if active; if orphaned, `SELECT pg_terminate_backend(<pid>);`, then re-run refresh |
-| Step `10`–`24` failed mid-run | Transient error, disk full, or unexpected source schema change | Inspect error output / `etl_run_log.error_text`. Each step runs in its own transaction, so failed steps rolled back cleanly. Fix cause and re-run full refresh |
+| `etl_run_log` shows `failed` (or `running` after hard kill) | SQL/data error caught by `:ERROR` trap, or OS kill (`SIGKILL`) bypassed `psql` | Inspect `etl_run_log.error_text`. `90_refresh_all.sql` rolls back the aborted step, logs `status = 'failed'`, and unlocks `42004200` automatically (`SIGKILL` auto-releases session lock on disconnect). Fix cause and re-run |
 | Step `30` (`REFRESH MATERIALIZED VIEW CONCURRENTLY`) failed | First run was `WITH NO DATA` or `uq_agg_dx_proc_pair` missing | Verify `uq_agg_dx_proc_pair` exists; run `REFRESH MATERIALIZED VIEW reporting.agg_dx_proc_pair_counts;` once, then re-run `30_refresh_aggregates.sql` |
 | `ex_dim_provider_no_overlap` or `uq_dim_provider_current` violation | Manual edit or out-of-order date ranges in `dim_provider` | Query `reporting.dim_provider` for the offending `provider_id`, inspect `valid_from`/`valid_to`/`is_current`, fix, and re-run `21_load_dim_provider_type2.sql` |
 | Readmission counts near extract end look low | Right-censoring edge (`discharge_date > max_date - 30`) or narrow incremental window | Re-run with `window_start` at least 45–60 days before `window_end` so newly closed encounters and 30-day follow-ups update |
 
 ## 7. Checks that must pass after every refresh
 Run [tests/idempotence_test.sql](../../tests/idempotence_test.sql) (or verify):
-1. `SUM(charge_amount)` and `SUM(paid_amount)` in `reporting.fact_billing` equal `clinical.billing` (`$265,274,207.01` / `$183,612,932.65` at sample scale).
-2. `COUNT(*)` in `reporting.fact_encounter` equals `clinical.encounters` (`138,688` at sample scale).
+1. `SUM(charge_amount)` and `SUM(paid_amount)` in `reporting.fact_billing` equal `clinical.billing` (`265,274,207.01` / `183,612,932.65` at sample scale; `3,183,290,484.12` / `2,203,355,191.80` at `12×`).
+2. `COUNT(*)` in `reporting.fact_encounter` equals `clinical.encounters` (`138,688` at sample; `1,664,256` at `12×`).
 3. `reporting.dim_provider`: every `provider_id` has **exactly one** `is_current = true` row, and zero date gaps/overlaps.
 4. `reporting.agg_dx_proc_pair_counts` totals match live join of `bridge_encounter_diagnosis` × `bridge_encounter_procedure`.
-5. `reporting.etl_run_log` latest row shows `status = 'success'`.
+5. `reporting.etl_run_log` latest row shows `status = 'success'` (and `reporting.v_refresh_health` shows `GREEN`).
 
 ## 8. Retention / growth (~20%/year)
-- At ~20% annual growth (~500k -> ~600k -> ~720k encounters/yr), `fact_encounter` and `fact_billing` remain well under a few hundred MB and fit comfortably with B-tree indexes.
-- Revisit **monthly range partitioning** on `fact_encounter` (`admission_date`) and archiving `reporting.etl_reject` / `etl_run_log` (>1 year) only if measured Q1/Q3/Q4 latency approaches the meeting budget at 3x+ scale.
+- At ~20% annual growth (~500k -> ~600k -> ~720k encounters/yr), `fact_encounter` and `fact_billing` stay well under the `12×` tested size (`1,425 MB` reporting).
+- Revisit **monthly range partitioning** on `fact_encounter` (`admission_date`), pre-computing readmission counts in `04_aggregates.sql`, and archiving `reporting.etl_reject` / `etl_run_log` (>1 year) when volume approaches `12×` (`1.66M` encounters), where `q3_layer` cold/worst runs reach `119–135 ms`.
 
 ## 9. Owners and backup
-- **Primary Owner:** Data Engineering On-Call / Analytics Engineer maintaining `02_reporting_layer/`.
-- **Backup Owner:** Clinical Informatics DBA / Senior BI Analyst (using this runbook + `Makefile` + `tests/idempotence_test.sql` so no single person is a bottleneck).
+*(Assign named individuals in both slots at production handoff so operational ownership does not depend on one person.)*
+- **Primary Owner:** `[Assign Analytics Engineer — primary on-call]` (maintains `02_reporting_layer/` and nightly `cron` job)
+- **Backup Owner:** `[Assign Clinical Informatics DBA — backup on-call]` (holds `reporting_etl` / recovery runbook access and verifies `reporting.v_refresh_health`)

@@ -1,0 +1,55 @@
+                                                                                          QUERY PLAN                                                                                           
+-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+ Sort  (cost=244910.09..244910.93 rows=336 width=96) (actual time=7694.681..7765.737 rows=300 loops=1)
+   Sort Key: (count(DISTINCT bdx.encounter_sk)) DESC, d.norm_icd10_code, p.norm_cpt_code
+   Sort Method: quicksort  Memory: 62kB
+   Buffers: shared hit=4012 read=5853, temp read=18460 written=18530
+   ->  GroupAggregate  (cost=100321.34..244895.99 rows=336 width=96) (actual time=5371.497..7764.898 rows=300 loops=1)
+         Group Key: d.norm_icd10_code, d.icd10_description, p.norm_cpt_code, p.cpt_description
+         Buffers: shared hit=4012 read=5853, temp read=18460 written=18530
+         ->  Gather Merge  (cost=100321.34..230880.14 rows=1120999 width=96) (actual time=5368.731..7394.178 rows=940504 loops=1)
+               Workers Planned: 2
+               Workers Launched: 2
+               Buffers: shared hit=4012 read=5853, temp read=18460 written=18530
+               ->  Sort  (cost=99321.31..100489.02 rows=467083 width=96) (actual time=5267.378..5837.107 rows=313501 loops=3)
+                     Sort Key: d.norm_icd10_code, d.icd10_description, p.norm_cpt_code, p.cpt_description, bdx.encounter_sk
+                     Sort Method: external merge  Disk: 35784kB
+                     Buffers: shared hit=4012 read=5853, temp read=18460 written=18530
+                     Worker 0:  Sort Method: external merge  Disk: 33608kB
+                     Worker 1:  Sort Method: external merge  Disk: 34640kB
+                     ->  Hash Join  (cost=8990.97..31387.20 rows=467083 width=96) (actual time=555.657..1532.362 rows=313501 loops=3)
+                           Hash Cond: (bp.procedure_sk = p.procedure_sk)
+                           Buffers: shared hit=3918 read=5853, temp read=5456 written=5492
+                           ->  Hash Join  (cost=8989.61..29834.97 rows=467083 width=55) (actual time=533.296..1367.920 rows=313501 loops=3)
+                                 Hash Cond: (bdx.diagnosis_sk = d.diagnosis_sk)
+                                 Buffers: shared hit=3855 read=5853, temp read=5456 written=5492
+                                 ->  Parallel Hash Join  (cost=8988.13..28359.96 rows=467083 width=16) (actual time=533.231..1094.871 rows=313501 loops=3)
+                                       Hash Cond: (bdx.encounter_sk = bp.encounter_sk)
+                                       Buffers: shared hit=3852 read=5853, temp read=5456 written=5492
+                                       ->  Parallel Seq Scan on bridge_encounter_diagnosis bdx  (cost=0.00..10684.20 rows=422520 width=12) (actual time=0.092..173.164 rows=338016 loops=3)
+                                             Buffers: shared hit=606 read=5853
+                                       ->  Parallel Hash  (cost=5326.28..5326.28 rows=210628 width=12) (actual time=194.694..194.696 rows=168503 loops=3)
+                                             Buckets: 262144  Batches: 4  Memory Usage: 8032kB
+                                             Buffers: shared hit=3220, temp written=1500
+                                             ->  Parallel Seq Scan on bridge_encounter_procedure bp  (cost=0.00..5326.28 rows=210628 width=12) (actual time=0.023..65.404 rows=168503 loops=3)
+                                                   Buffers: shared hit=3220
+                                 ->  Hash  (cost=1.21..1.21 rows=21 width=47) (actual time=0.043..0.044 rows=21 loops=3)
+                                       Buckets: 1024  Batches: 1  Memory Usage: 10kB
+                                       Buffers: shared hit=3
+                                       ->  Seq Scan on dim_diagnosis d  (cost=0.00..1.21 rows=21 width=47) (actual time=0.033..0.035 rows=21 loops=3)
+                                             Buffers: shared hit=3
+                           ->  Hash  (cost=1.16..1.16 rows=16 width=49) (actual time=22.292..22.293 rows=16 loops=3)
+                                 Buckets: 1024  Batches: 1  Memory Usage: 10kB
+                                 Buffers: shared hit=3
+                                 ->  Seq Scan on dim_procedure p  (cost=0.00..1.16 rows=16 width=49) (actual time=22.258..22.266 rows=16 loops=3)
+                                       Buffers: shared hit=3
+ Planning:
+   Buffers: shared hit=408
+ Planning Time: 1.118 ms
+ JIT:
+   Functions: 81
+   Options: Inlining false, Optimization false, Expressions true, Deforming true
+   Timing: Generation 5.055 ms, Inlining 0.000 ms, Optimization 2.232 ms, Emission 64.814 ms, Total 72.101 ms
+ Execution Time: 7791.427 ms
+(51 rows)
+

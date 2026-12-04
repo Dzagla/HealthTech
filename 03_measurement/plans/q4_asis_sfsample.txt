@@ -1,0 +1,38 @@
+                                                                                           QUERY PLAN                                                                                            
+-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+ Incremental Sort  (cost=28487.70..40782.73 rows=136612 width=116) (actual time=336.401..389.701 rows=312 loops=1)
+   Sort Key: ((date_trunc('month'::text, (COALESCE(e.admission_date, b.billed_at))::timestamp with time zone))::date), (round(sum(b.charge_amount), 2)) DESC
+   Presorted Key: ((date_trunc('month'::text, (COALESCE(e.admission_date, b.billed_at))::timestamp with time zone))::date)
+   Full-sort Groups: 8  Sort Method: quicksort  Average Memory: 28kB  Peak Memory: 28kB
+   Buffers: shared hit=2861, temp read=1399 written=1401
+   ->  GroupAggregate  (cost=28487.65..34635.19 rows=136612 width=116) (actual time=324.414..389.345 rows=312 loops=1)
+         Group Key: ((date_trunc('month'::text, (COALESCE(e.admission_date, b.billed_at))::timestamp with time zone))::date), (COALESCE(s.specialty_name, 'Unknown'::text))
+         Buffers: shared hit=2855, temp read=1399 written=1401
+         ->  Sort  (cost=28487.65..28829.18 rows=136612 width=53) (actual time=324.086..355.885 rows=136612 loops=1)
+               Sort Key: ((date_trunc('month'::text, (COALESCE(e.admission_date, b.billed_at))::timestamp with time zone))::date), (COALESCE(s.specialty_name, 'Unknown'::text)), b.encounter_id
+               Sort Method: external merge  Disk: 6248kB
+               Buffers: shared hit=2855, temp read=1399 written=1401
+               ->  Hash Left Join  (cost=5351.75..12162.33 rows=136612 width=53) (actual time=46.056..186.700 rows=136612 loops=1)
+                     Hash Cond: (e.specialty_id = s.specialty_id)
+                     Buffers: shared hit=2849, temp read=618 written=618
+                     ->  Hash Left Join  (cost=5350.48..10651.22 rows=136612 width=29) (actual time=46.013..132.775 rows=136612 loops=1)
+                           Hash Cond: (b.encounter_id = e.encounter_id)
+                           Buffers: shared hit=2848, temp read=618 written=618
+                           ->  Seq Scan on billing b  (cost=0.00..2662.12 rows=136612 width=21) (actual time=0.007..16.234 rows=136612 loops=1)
+                                 Buffers: shared hit=1296
+                           ->  Hash  (cost=2938.88..2938.88 rows=138688 width=12) (actual time=44.839..44.840 rows=138688 loops=1)
+                                 Buckets: 262144  Batches: 2  Memory Usage: 5025kB
+                                 Buffers: shared hit=1552, temp written=271
+                                 ->  Seq Scan on encounters e  (cost=0.00..2938.88 rows=138688 width=12) (actual time=0.017..17.722 rows=138688 loops=1)
+                                       Buffers: shared hit=1552
+                     ->  Hash  (cost=1.12..1.12 rows=12 width=18) (actual time=0.016..0.016 rows=12 loops=1)
+                           Buckets: 1024  Batches: 1  Memory Usage: 9kB
+                           Buffers: shared hit=1
+                           ->  Seq Scan on specialties s  (cost=0.00..1.12 rows=12 width=18) (actual time=0.006..0.007 rows=12 loops=1)
+                                 Buffers: shared hit=1
+ Planning:
+   Buffers: shared hit=194
+ Planning Time: 0.770 ms
+ Execution Time: 390.741 ms
+(34 rows)
+

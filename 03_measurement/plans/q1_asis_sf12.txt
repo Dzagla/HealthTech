@@ -1,0 +1,35 @@
+                                                                                              QUERY PLAN                                                                                              
+------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+ GroupAggregate  (cost=161487.36..376711.90 rows=26280 width=84) (actual time=5781.497..8046.491 rows=864 loops=1)
+   Group Key: ((date_trunc('month'::text, (e.admission_date)::timestamp with time zone))::date), (COALESCE(s.specialty_name, 'Unknown'::text)), (lower(btrim(e.visit_type)))
+   Buffers: shared hit=782 read=17679, temp read=8954 written=8987
+   ->  Gather Merge  (cost=161487.36..355317.40 rows=1664256 width=72) (actual time=5780.978..7615.721 rows=1664256 loops=1)
+         Workers Planned: 2
+         Workers Launched: 2
+         Buffers: shared hit=782 read=17679, temp read=8954 written=8987
+         ->  Sort  (cost=160487.34..162220.94 rows=693440 width=72) (actual time=5698.645..6118.635 rows=554752 loops=3)
+               Sort Key: ((date_trunc('month'::text, (e.admission_date)::timestamp with time zone))::date), (COALESCE(s.specialty_name, 'Unknown'::text)), (lower(btrim(e.visit_type))), e.patient_id
+               Sort Method: external merge  Disk: 24800kB
+               Buffers: shared hit=782 read=17679, temp read=8954 written=8987
+               Worker 0:  Sort Method: external merge  Disk: 23696kB
+               Worker 1:  Sort Method: external merge  Disk: 23136kB
+               ->  Hash Left Join  (cost=1.27..36322.83 rows=693440 width=72) (actual time=13.081..2290.906 rows=554752 loops=3)
+                     Hash Cond: (e.specialty_id = s.specialty_id)
+                     Buffers: shared hit=638 read=17679
+                     ->  Parallel Seq Scan on encounters e  (cost=0.00..25190.40 rows=693440 width=22) (actual time=0.035..291.943 rows=554752 loops=3)
+                           Buffers: shared hit=577 read=17679
+                     ->  Hash  (cost=1.12..1.12 rows=12 width=18) (actual time=12.902..12.903 rows=12 loops=3)
+                           Buckets: 1024  Batches: 1  Memory Usage: 9kB
+                           Buffers: shared hit=3
+                           ->  Seq Scan on specialties s  (cost=0.00..1.12 rows=12 width=18) (actual time=12.871..12.877 rows=12 loops=3)
+                                 Buffers: shared hit=3
+ Planning:
+   Buffers: shared hit=138
+ Planning Time: 0.424 ms
+ JIT:
+   Functions: 36
+   Options: Inlining false, Optimization false, Expressions true, Deforming true
+   Timing: Generation 2.942 ms, Inlining 0.000 ms, Optimization 4.050 ms, Emission 34.595 ms, Total 41.586 ms
+ Execution Time: 8067.585 ms
+(31 rows)
+

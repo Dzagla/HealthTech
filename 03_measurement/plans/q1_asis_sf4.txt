@@ -1,0 +1,29 @@
+                                                                                           QUERY PLAN                                                                                           
+------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+ GroupAggregate  (cost=96230.67..105143.25 rows=26280 width=84) (actual time=1848.524..2376.228 rows=864 loops=1)
+   Group Key: ((date_trunc('month'::text, (e.admission_date)::timestamp with time zone))::date), (COALESCE(s.specialty_name, 'Unknown'::text)), (lower(btrim(e.visit_type)))
+   Buffers: shared hit=202 read=5904, temp read=2984 written=2995
+   ->  Sort  (cost=96230.67..97617.55 rows=554752 width=72) (actual time=1848.205..2242.424 rows=554752 loops=1)
+         Sort Key: ((date_trunc('month'::text, (e.admission_date)::timestamp with time zone))::date), (COALESCE(s.specialty_name, 'Unknown'::text)), (lower(btrim(e.visit_type))), e.patient_id
+         Sort Method: external merge  Disk: 23872kB
+         Buffers: shared hit=202 read=5904, temp read=2984 written=2995
+         ->  Hash Left Join  (cost=1.27..20549.71 rows=554752 width=72) (actual time=17.801..818.178 rows=554752 loops=1)
+               Hash Cond: (e.specialty_id = s.specialty_id)
+               Buffers: shared hit=193 read=5904
+               ->  Seq Scan on encounters e  (cost=0.00..11643.52 rows=554752 width=22) (actual time=0.069..88.129 rows=554752 loops=1)
+                     Buffers: shared hit=192 read=5904
+               ->  Hash  (cost=1.12..1.12 rows=12 width=18) (actual time=17.528..17.530 rows=12 loops=1)
+                     Buckets: 1024  Batches: 1  Memory Usage: 9kB
+                     Buffers: shared hit=1
+                     ->  Seq Scan on specialties s  (cost=0.00..1.12 rows=12 width=18) (actual time=17.492..17.499 rows=12 loops=1)
+                           Buffers: shared hit=1
+ Planning:
+   Buffers: shared hit=138
+ Planning Time: 0.908 ms
+ JIT:
+   Functions: 16
+   Options: Inlining false, Optimization false, Expressions true, Deforming true
+   Timing: Generation 2.094 ms, Inlining 0.000 ms, Optimization 1.271 ms, Emission 16.273 ms, Total 19.638 ms
+ Execution Time: 2420.353 ms
+(25 rows)
+

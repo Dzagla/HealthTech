@@ -1,0 +1,14 @@
+                                                           QUERY PLAN                                                           
+--------------------------------------------------------------------------------------------------------------------------------
+ Sort  (cost=21.46..22.30 rows=336 width=49) (actual time=0.349..0.364 rows=336 loops=1)
+   Sort Key: billing_month, billed_revenue_charged DESC
+   Sort Method: quicksort  Memory: 51kB
+   Buffers: shared hit=10
+   ->  Seq Scan on agg_revenue_month_specialty  (cost=0.00..7.36 rows=336 width=49) (actual time=0.005..0.045 rows=336 loops=1)
+         Buffers: shared hit=4
+ Planning:
+   Buffers: shared hit=95
+ Planning Time: 0.243 ms
+ Execution Time: 0.411 ms
+(10 rows)
+

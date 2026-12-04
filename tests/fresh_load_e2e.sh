@@ -1,10 +1,9 @@
 #!/usr/bin/env bash
-# Block 14: prove it works from a FRESH load, end to end, with no hand-fixing.
+# End-to-end verification from a fresh volume using the actual 90_refresh_all.sql entrypoint.
 # Never prints or echoes POSTGRES_PASSWORD; reads connection config from .env only.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-# Load .env silently
 set -a
 # shellcheck disable=SC1091
 source .env
@@ -14,34 +13,11 @@ COMPOSE="docker compose -f source/docker-compose.yml --env-file .env"
 SVC="${DB_SERVICE:-db}"
 PSQL="$COMPOSE exec -T $SVC psql -U $POSTGRES_USER -d $POSTGRES_DB -X -v ON_ERROR_STOP=1"
 
-run_refresh() {
-  local step
-  # Stream each ETL step in exact dependency order (24 before 23 for FK integrity)
-  for step in \
-    02_reporting_layer/load/10_staging.sql \
-    02_reporting_layer/load/20_load_dim_date.sql \
-    02_reporting_layer/load/21_load_dim_provider_type2.sql \
-    02_reporting_layer/load/22_load_dim_other.sql \
-    02_reporting_layer/load/24_load_fact_encounter.sql \
-    02_reporting_layer/load/23_load_bridges.sql \
-    02_reporting_layer/load/30_refresh_aggregates.sql; do
-    echo "   -> $step"
-    $PSQL -q < "$step" >/dev/null
-  done
-
-  $PSQL -q -c "
-    INSERT INTO reporting.etl_run_log (
-      finished_at, status, window_start, window_end,
-      rows_loaded_dim_provider, rows_loaded_fact_encounter, rows_loaded_fact_billing, rows_rejected
-    )
-    VALUES (
-      now(), 'success', DATE '1900-01-01', DATE '9999-12-31',
-      (SELECT COUNT(*) FROM reporting.dim_provider WHERE provider_id > 0),
-      (SELECT COUNT(*) FROM reporting.fact_encounter),
-      (SELECT COUNT(*) FROM reporting.fact_billing),
-      (SELECT COUNT(*) FROM reporting.etl_reject)
-    );
-  " >/dev/null
+run_refresh_entrypoint() {
+  # Stage scripts in /tmp inside container so 90_refresh_all.sql runs natively with \ir
+  $COMPOSE cp 02_reporting_layer "$SVC:/tmp/"
+  $COMPOSE exec -T "$SVC" psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -X -q \
+    -v ON_ERROR_STOP=1 -f /tmp/02_reporting_layer/load/90_refresh_all.sql >/dev/null
 }
 
 snapshot_checksums() {
@@ -79,13 +55,13 @@ for ddl in 02_reporting_layer/ddl/*.sql; do
   $PSQL -q < "$ddl" >/dev/null
 done
 
-echo "5. Running first full refresh..."
-run_refresh
+echo "5. Running first full refresh via 90_refresh_all.sql..."
+run_refresh_entrypoint
 snap1=$(snapshot_checksums)
 echo "   Snapshot 1: $snap1"
 
-echo "6. Running second full refresh immediately (idempotence check)..."
-run_refresh
+echo "6. Running second full refresh via 90_refresh_all.sql (idempotence check)..."
+run_refresh_entrypoint
 snap2=$(snapshot_checksums)
 echo "   Snapshot 2: $snap2"
 if [ "$snap1" != "$snap2" ]; then
@@ -94,10 +70,16 @@ if [ "$snap1" != "$snap2" ]; then
 fi
 echo "   PASS: Snapshot 1 == Snapshot 2"
 
-echo "7. Running tests/idempotence_test.sql..."
-$PSQL < tests/idempotence_test.sql
+echo "7. Checking etl_run_log recorded two success runs..."
+success_cnt=$($PSQL -tAc "SELECT COUNT(*) FROM reporting.etl_run_log WHERE status = 'success';")
+echo "   etl_run_log success count: $success_cnt"
+[ "$success_cnt" -eq 2 ] || { echo "ERROR: expected 2 success rows in etl_run_log"; exit 1; }
 
-echo "8. Running Q1-Q4 reporting layer queries and spot-checking parity vs as-is..."
+echo "8. Running tests/idempotence_test.sql & 06_improvement/trust_scorecard.sql..."
+$PSQL < tests/idempotence_test.sql
+$PSQL < 06_improvement/trust_scorecard.sql
+
+echo "9. Running Q1-Q4 reporting layer queries and spot-checking parity vs as-is..."
 for q in \
   02_reporting_layer/queries/q1_busyness_layer.sql \
   02_reporting_layer/queries/q2_dx_proc_pairs_layer.sql \

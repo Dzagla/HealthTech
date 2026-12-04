@@ -1,6 +1,6 @@
 # Source Clinical Schema ERD (`clinical.*`)
 
-Annotated Crow's Foot diagram exported in [ERD_AS_IS.png](ERD_AS_IS.png) (and included in the left half of [erd_both_layers.md](../02_reporting_layer/erd/erd_both_layers.md)).
+Annotated Crow's Foot diagram exported in [erd_source.png](erd_source.png) (and included in the left half of [erd_both_layers.md](../02_reporting_layer/erd/erd_both_layers.md)).
 
 | Relationship line | Orphan count measured | NULL FK count | Of N child rows |
 |---|---|---|---|
