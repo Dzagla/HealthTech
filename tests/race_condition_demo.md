@@ -35,7 +35,7 @@ Measured immediately after both sessions committed:
 ## Resolution applied: advisory lock (`pg_try_advisory_lock(42004200)`) + `UNIQUE` key + `ON CONFLICT`
 
 Evaluated in [ADR-005](../04_decisions/ADR-005-refresh-concurrency.md):
-1. **Primary guard (`90_refresh_all.sql`):** `SELECT pg_try_advisory_lock(42004200) AS got_lock \gset` before touching any table; if `false`, log `'skipped_locked'` in `reporting.etl_run_log` and exit immediately.
+1. **Primary guard (`90_refresh_all.sql`):** `SELECT pg_try_advisory_lock(42004200) AS got_lock \gset` before touching any table; if `false`, log `'skipped_locked'` in `reporting.etl_run_log` and raise an exception so `make refresh`, cron, and CI exit non-zero without touching any reporting table.
 2. **Defense-in-depth (`24_load_fact_encounter.sql`):** `UNIQUE (encounter_id)` + `INSERT ... ON CONFLICT (encounter_id) DO UPDATE` guarantees duplicates cannot exist even if two writes ever serialize cleanly.
 
 ## Same interleaving, after the fix (counts)
@@ -46,11 +46,11 @@ Evaluated in [ADR-005](../04_decisions/ADR-005-refresh-concurrency.md):
    - **After fix:** **`100` rows, `10000.00` total amount** (exact; throwaway table dropped cleanly after test)
 2. **Live `90_refresh_all.sql` two-session verification (on `12×` DB):**
    - Session A held `pg_advisory_lock(42004200)` for `4s` while Session B executed `/tmp/02_reporting_layer/load/90_refresh_all.sql`:
-   - `reporting.etl_run_log` recorded `run_id = 2 | status = 'skipped_locked' | error_text = 'Skipped: another refresh holds advisory lock 42004200'` and exited cleanly without modifying any reporting table.
+   - `reporting.etl_run_log` recorded `run_id = 2 | status = 'skipped_locked' | error_text = 'Skipped: another refresh holds advisory lock 42004200'` and raises an exception (exiting non-zero without modifying any reporting table).
    - Separately verified `90_refresh_all.sql` failure handling (`SELECT 1/0;` injected into temp copy of `10_staging.sql`): `etl_run_log` recorded `run_id = 3 | status = 'failed' | error_text = 'division by zero'`, `remaining_locks = 0`, exit code `3`.
 
 ## What the fix does NOT protect against
 
-1. **Processes that bypass `90_refresh_all.sql`:** An ad-hoc script running `10_staging.sql` or `DELETE`/`INSERT` directly without acquiring advisory lock `42004200` will not see Session A's advisory lock (though `UNIQUE` constraints on `fact_encounter`, `fact_billing`, and `dim_provider` still prevent duplicate fact/current rows, concurrent `DROP TABLE` on `reporting_staging.*` would still fail).
+1. **ETL-privileged processes that bypass `90_refresh_all.sql`:** Direct DML on `reporting.*` and `reporting_staging.*` is revoked from `PUBLIC` and `reporting_reader` in [00_roles_schemas.sql](../02_reporting_layer/ddl/00_roles_schemas.sql), blocking ad-hoc non-ETL writes. Only the ETL/owner role itself could collide on `reporting_staging.*` if an operator ran `10_staging.sql` directly instead of `90_refresh_all.sql` (though `UNIQUE` constraints on `fact_encounter`, `fact_billing`, and `dim_provider` still prevent duplicate rows).
 2. **Multi-query dashboard snapshots across refresh commits:** An advisory lock only serializes writers; analysts running multi-query reports concurrently with a refresh should wrap their read session in `BEGIN ISOLATION LEVEL REPEATABLE READ;` so all panels read one consistent snapshot.
 3. **Different lock keys or external writers:** Advisory locks are cooperative—every refresh entrypoint must use the same constant (`42004200`).

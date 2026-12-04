@@ -61,6 +61,9 @@ RETURNING run_id \gset
 \if :ERROR
   SELECT :'LAST_ERROR_MESSAGE' AS last_err \gset
   ROLLBACK;
+  UPDATE reporting.etl_mv_status
+  SET status = 'failed', last_finished_at = now()
+  WHERE status = 'running';
   UPDATE reporting.etl_run_log
   SET finished_at = now(),
       status      = 'failed',
@@ -95,5 +98,7 @@ RETURNING run_id \gset
 INSERT INTO reporting.etl_run_log (finished_at, status, window_start, window_end, error_text)
 VALUES (now(), 'skipped_locked', DATE :'window_start', DATE :'window_end',
         'Skipped: another refresh holds advisory lock 42004200');
+\set ON_ERROR_STOP on
+DO $$ BEGIN RAISE EXCEPTION 'Skipped: another refresh holds advisory lock 42004200'; END $$;
 
 \endif

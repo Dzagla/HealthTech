@@ -95,23 +95,36 @@ WITH checks AS (
            AND (SELECT ROUND(SUM(collected_revenue_paid), 2) FROM reporting.agg_revenue_month_specialty) = (SELECT ROUND(SUM(paid_amount), 2) FROM reporting.fact_billing),
            'agg_charged=' || (SELECT ROUND(SUM(billed_revenue_charged), 2) FROM reporting.agg_revenue_month_specialty)
     UNION ALL
-    SELECT '8c. agg_dx_proc_pair_counts == live bridge co-occurrence',
+    SELECT '8c. agg_dx_proc_pair_counts == live bridge co-occurrence (symmetric)',
            NOT EXISTS (
                SELECT 1 FROM (
-                   SELECT d.norm_icd10_code, p.norm_cpt_code, COUNT(DISTINCT bdx.encounter_sk) AS cnt
-                   FROM reporting.bridge_encounter_diagnosis bdx
-                   JOIN reporting.bridge_encounter_procedure bp ON bp.encounter_sk = bdx.encounter_sk
-                   JOIN reporting.dim_diagnosis d ON d.diagnosis_sk = bdx.diagnosis_sk
-                   JOIN reporting.dim_procedure p ON p.procedure_sk = bp.procedure_sk
-                   GROUP BY 1, 2
-                   EXCEPT
-                   SELECT norm_icd10_code, norm_cpt_code, encounter_count FROM reporting.agg_dx_proc_pair_counts
+                   (
+                       SELECT d.norm_icd10_code, p.norm_cpt_code, COUNT(DISTINCT bdx.encounter_sk) AS cnt
+                       FROM reporting.bridge_encounter_diagnosis bdx
+                       JOIN reporting.bridge_encounter_procedure bp ON bp.encounter_sk = bdx.encounter_sk
+                       JOIN reporting.dim_diagnosis d ON d.diagnosis_sk = bdx.diagnosis_sk
+                       JOIN reporting.dim_procedure p ON p.procedure_sk = bp.procedure_sk
+                       GROUP BY 1, 2
+                       EXCEPT
+                       SELECT norm_icd10_code, norm_cpt_code, encounter_count FROM reporting.agg_dx_proc_pair_counts
+                   )
+                   UNION ALL
+                   (
+                       SELECT norm_icd10_code, norm_cpt_code, encounter_count FROM reporting.agg_dx_proc_pair_counts
+                       EXCEPT
+                       SELECT d.norm_icd10_code, p.norm_cpt_code, COUNT(DISTINCT bdx.encounter_sk) AS cnt
+                       FROM reporting.bridge_encounter_diagnosis bdx
+                       JOIN reporting.bridge_encounter_procedure bp ON bp.encounter_sk = bdx.encounter_sk
+                       JOIN reporting.dim_diagnosis d ON d.diagnosis_sk = bdx.diagnosis_sk
+                       JOIN reporting.dim_procedure p ON p.procedure_sk = bp.procedure_sk
+                       GROUP BY 1, 2
+                   )
                ) diff
            ),
            'agg_pairs=' || (SELECT COUNT(*) FROM reporting.agg_dx_proc_pair_counts)
     UNION ALL
-    -- 9. Unknown-member mapping audit (compare dynamically against clinical.* orphans so it holds at any scale)
-    SELECT '9. Unknown-member mappings match source orphans (no silent drops)',
+    -- 9. Unknown-member & bridge silent-drop audit (dynamic across any scale)
+    SELECT '9. Unknown-member mappings & bridge counts match source (zero silent drops)',
            (SELECT COUNT(*) FROM reporting.fact_encounter WHERE patient_sk = -1) = (
                SELECT COUNT(*) FROM clinical.encounters e LEFT JOIN clinical.patients p ON p.patient_id = e.patient_id WHERE p.patient_id IS NULL
            )
@@ -120,10 +133,28 @@ WITH checks AS (
            )
            AND (SELECT COUNT(*) FROM reporting.fact_billing WHERE encounter_sk IS NULL) = (
                SELECT COUNT(*) FROM clinical.billing b LEFT JOIN clinical.encounters e ON e.encounter_id = b.encounter_id WHERE e.encounter_id IS NULL
-           ),
-           'unknown_patient_enc=' || (SELECT COUNT(*) FROM reporting.fact_encounter WHERE patient_sk = -1)
-           || ', unknown_prov_enc=' || (SELECT COUNT(*) FROM reporting.fact_encounter WHERE provider_sk = -1)
+           )
+           AND (SELECT COALESCE(SUM(raw_occurrence_count), 0) FROM reporting.bridge_encounter_diagnosis) = (SELECT COUNT(*) FROM clinical.diagnoses)
+           AND (SELECT COALESCE(SUM(procedure_count), 0) FROM reporting.bridge_encounter_procedure) = (SELECT COUNT(*) FROM clinical.procedures),
+           'unknown_pat=' || (SELECT COUNT(*) FROM reporting.fact_encounter WHERE patient_sk = -1)
+           || ', unknown_prov=' || (SELECT COUNT(*) FROM reporting.fact_encounter WHERE provider_sk = -1)
            || ', orphan_bills=' || (SELECT COUNT(*) FROM reporting.fact_billing WHERE encounter_sk IS NULL)
+           || ', dx_occurrences=' || (SELECT SUM(raw_occurrence_count) FROM reporting.bridge_encounter_diagnosis)
+           || ', proc_occurrences=' || (SELECT SUM(procedure_count) FROM reporting.bridge_encounter_procedure)
+    UNION ALL
+    -- 10. Q4 invariant: revenue totals never filter by payment_status_raw (all statuses retained 1:1)
+    SELECT '10. Q4 revenue includes all payment_status_raw buckets (no status filter)',
+           (SELECT ROUND(SUM(billed_revenue_charged), 2) FROM reporting.agg_revenue_month_specialty) = (SELECT ROUND(SUM(charge_amount), 2) FROM clinical.billing)
+           AND (SELECT ROUND(SUM(collected_revenue_paid), 2) FROM reporting.agg_revenue_month_specialty) = (SELECT ROUND(SUM(paid_amount), 2) FROM clinical.billing)
+           AND (SELECT COUNT(DISTINCT payment_status_raw) FROM reporting.fact_billing) = (SELECT COUNT(DISTINCT COALESCE(NULLIF(BTRIM(payment_status), ''), 'Unknown')) FROM clinical.billing)
+           AND (SELECT ROUND(SUM(paid_amount), 2) FROM reporting.fact_billing WHERE payment_status_raw IN ('outstanding', 'written_off')) > 0,
+           'distinct_statuses=' || (SELECT COUNT(DISTINCT payment_status_raw) FROM reporting.fact_billing)
+           || ', paid_on_non_paid_status=' || (SELECT ROUND(SUM(paid_amount), 2) FROM reporting.fact_billing WHERE payment_status_raw IN ('outstanding', 'written_off'))
+    UNION ALL
+    -- 11. Per-view refresh tracker confirms every materialized view refreshed cleanly
+    SELECT '11. etl_mv_status all materialized views status=success',
+           (SELECT COUNT(*) FROM reporting.etl_mv_status WHERE status = 'success') = 3,
+           'mv_success=' || (SELECT COUNT(*) FROM reporting.etl_mv_status WHERE status = 'success') || '/3'
 )
 SELECT check_name,
        CASE WHEN passed THEN 'PASS' ELSE 'FAIL' END AS status,
@@ -155,6 +186,38 @@ BEGIN
         SELECT 1 WHERE (SELECT ROUND(SUM(charge_amount), 2) FROM reporting.fact_billing) <> (SELECT ROUND(SUM(charge_amount), 2) FROM clinical.billing)
         UNION ALL
         SELECT 1 WHERE (SELECT SUM(encounter_count) FROM reporting.agg_encounters_month_specialty_visit) <> (SELECT COUNT(*) FROM reporting.fact_encounter)
+        UNION ALL
+        SELECT 1 WHERE (SELECT COALESCE(SUM(raw_occurrence_count), 0) FROM reporting.bridge_encounter_diagnosis) <> (SELECT COUNT(*) FROM clinical.diagnoses)
+        UNION ALL
+        SELECT 1 WHERE (SELECT COALESCE(SUM(procedure_count), 0) FROM reporting.bridge_encounter_procedure) <> (SELECT COUNT(*) FROM clinical.procedures)
+        UNION ALL
+        SELECT 1 FROM (
+            (
+                SELECT d.norm_icd10_code, p.norm_cpt_code, COUNT(DISTINCT bdx.encounter_sk) AS cnt
+                FROM reporting.bridge_encounter_diagnosis bdx
+                JOIN reporting.bridge_encounter_procedure bp ON bp.encounter_sk = bdx.encounter_sk
+                JOIN reporting.dim_diagnosis d ON d.diagnosis_sk = bdx.diagnosis_sk
+                JOIN reporting.dim_procedure p ON p.procedure_sk = bp.procedure_sk
+                GROUP BY 1, 2
+                EXCEPT
+                SELECT norm_icd10_code, norm_cpt_code, encounter_count FROM reporting.agg_dx_proc_pair_counts
+            )
+            UNION ALL
+            (
+                SELECT norm_icd10_code, norm_cpt_code, encounter_count FROM reporting.agg_dx_proc_pair_counts
+                EXCEPT
+                SELECT d.norm_icd10_code, p.norm_cpt_code, COUNT(DISTINCT bdx.encounter_sk) AS cnt
+                FROM reporting.bridge_encounter_diagnosis bdx
+                JOIN reporting.bridge_encounter_procedure bp ON bp.encounter_sk = bdx.encounter_sk
+                JOIN reporting.dim_diagnosis d ON d.diagnosis_sk = bdx.diagnosis_sk
+                JOIN reporting.dim_procedure p ON p.procedure_sk = bp.procedure_sk
+                GROUP BY 1, 2
+            )
+        ) dx_diff
+        UNION ALL
+        SELECT 1 WHERE (SELECT COUNT(*) FROM reporting.etl_mv_status WHERE status = 'success') <> 3
+        UNION ALL
+        SELECT 1 WHERE (SELECT ROUND(SUM(collected_revenue_paid), 2) FROM reporting.agg_revenue_month_specialty) <> (SELECT ROUND(SUM(paid_amount), 2) FROM clinical.billing)
     ) f;
     IF v_failures > 0 THEN
         RAISE EXCEPTION 'idempotence_test.sql failed % assertion(s)', v_failures;

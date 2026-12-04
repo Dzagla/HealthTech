@@ -11,4 +11,3 @@
  Planning Time: 0.270 ms
  Execution Time: 0.869 ms
 (10 rows)
-

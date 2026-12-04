@@ -60,7 +60,7 @@ From the repository root:
 
 ## 5. Concurrency
 - `90_refresh_all.sql` takes `pg_try_advisory_lock(42004200)` at startup.
-- If a second refresh starts while the first is still running, `pg_try_advisory_lock` returns `false`: the second job immediately logs `status = 'skipped_locked'` in `reporting.etl_run_log` and exits cleanly without touching any staging, dimension, fact, or aggregate table.
+- If a second refresh starts while the first is still running, `pg_try_advisory_lock` returns `false`: the second job logs `status = 'skipped_locked'` in `reporting.etl_run_log` and raises an exception (exiting non-zero so `make refresh`, `cron`, and CI alert immediately) without touching any staging, dimension, fact, or aggregate table.
 - A missed refresh window is far cheaper for Dr. Mensah than a duplicated or half-empty window (see `04_decisions/ADR-005-refresh-concurrency.md`). Session-level advisory locks also auto-release if the ETL client crashes or disconnects.
 
 - **Shared-CPU clinical impact:** `10_staging.sql` holds only `ACCESS SHARE` (read-only) locks on `clinical.*`. On `12×` (`1.66M` encounters, `1 CPU`), `1,000` primary-key lookups on `clinical.encounters` measured `21.38 ms` alone vs. `11.39 ms` during `10_staging.sql` (zero lock blocking), though heavy `12×` refreshes (`398 s` total) still share CPU and disk I/O with bedside queries—hence scheduling at `02:00 UTC`.

@@ -8,6 +8,9 @@
 --     (not causation or temporal sequence).
 --   * Normalises icd10_code (UPPER + strip whitespace + strip '.') so dotted and undotted forms
 --     (e.g. C50.911 vs C50911) collapse to the 20 canonical codes; cpt_code normalised with UPPER(BTRIM(...)).
+--   * Description pick: MIN(d.icd10_description) / MIN(p.cpt_description) deterministically selects one
+--     alphabetical label per normalised code when dotted/undotted variants collapse (verified 1:1 per canonical
+--     code in this extract; a source extract with conflicting text per code would pick lexicographically lowest).
 --   * Joins through clinical.encounters to ensure valid encounter scope (0 orphan diagnoses/procedures in sample).
 
 SELECT UPPER(REPLACE(BTRIM(d.icd10_code), '.', '')) AS norm_icd10_code,

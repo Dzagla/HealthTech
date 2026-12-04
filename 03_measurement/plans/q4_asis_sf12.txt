@@ -45,4 +45,3 @@
    Timing: Generation 2.801 ms, Inlining 0.000 ms, Optimization 2.128 ms, Emission 89.018 ms, Total 93.948 ms
  Execution Time: 7943.241 ms
 (44 rows)
-

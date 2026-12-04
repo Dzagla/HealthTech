@@ -6,7 +6,7 @@
 - [✅] `docker compose ps` shows `db` healthy
 - [✅] schema.sql and load.sql both ran without error
 - [✅] Eight row counts recorded in `row_counts.md`
-- [✅] `pip install pandas` done (needed for scale_up.py, block 11)
+- [✅] `pip install -r requirements.txt` done (`pandas==3.1.1` pinned; `source/scale_up.py` itself uses standard library only)
 - [✅] Evalu8: brief read end to end
 - [✅] Five shared templates read (ADR, data findings, client memo, improvement, measurement report)
 - [✅] `three_sentences.md` written and dated BEFORE reading further

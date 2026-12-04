@@ -12,14 +12,16 @@ PostgreSQL 16 star-schema reporting layer, data-quality diagnosis, SCD Type 2 pr
 - **Measure-first performance:** Partial index `ix_fact_enc_readm_eligible` serves Q3 (`Index Only Scan`, `Heap Fetches: 0`), while three concurrently refreshed materialized views (`agg_encounters_month_specialty_visit`, `agg_dx_proc_pair_counts`, `agg_revenue_month_specialty`) eliminate `COUNT(DISTINCT)` and cross-bridge disk sorts for Q1, Q2, and Q4.
 - **Provider history:** Post-`2025-07-01` transfers are reconstructed directly from `encounters.department_id` (`observed_from_encounters`); pre-`2025-07-01` encounters extend first-observed post-upgrade department backwards (`inferred_from_first_observed`, `98.19%` overall / `80.15%` mover hold-out accuracy); ongoing transfers are tracked via SCD Type 2.
 
-## Measured performance (`1 CPU / 1 GB RAM`, cold + 5–10 warm runs; `< 1,000 ms` interactive target)
+## Measured performance (1 CPU / 1 GB RAM, cold + 5–10 warm runs; `< 1,000 ms` interactive target)
 
-| Query (`warm median`) | `1×` Sample (`138k` enc.) | `4×` Default (`555k` enc.) | `12×` Future 3× (`1.66M` enc.) |
+| Query (warm median) | 1× Sample (138k enc.) | 4× Default (555k enc.) | 12× Future 3× (1.66M enc.) |
 |---|---|---|---|
-| **Q1 Busyness** | `323.7 ms` → **`1.53 ms`** | `2,082.4 ms` → **`2.83 ms`** (`736×`) | `6,415.0 ms` → **`2.59 ms`** (`2,478×`) |
-| **Q2 Dx–Proc pairs** | `918.0 ms` → **`1.11 ms`** | `6,423.9 ms` → **`1.67 ms`** (`3,844×`) | `20,559.6 ms` → **`1.47 ms`** (`13,948×`) |
-| **Q3 Readmissions** | `292.1 ms` → **`8.08 ms`** | `1,579.0 ms` → **`31.49 ms`** (`50×`) | `3,760.4 ms` → **`87.16 ms`** (`43×`; `119.2 ms` cold) |
-| **Q4 Revenue** | `370.5 ms` → **`1.13 ms`** | `2,318.7 ms` → **`1.43 ms`** (`1,623×`) | `6,968.5 ms` → **`2.14 ms`** (`3,250×`) |
+| **Q1 Busyness** | 323.7 ms → **1.53 ms** | 2,082.4 ms → **2.83 ms** (736×) | 6,415.0 ms → **2.59 ms** (2,478×) |
+| **Q2 Dx–Proc pairs** | 918.0 ms → **1.11 ms** | 6,423.9 ms → **1.67 ms** (3,844×) | 20,559.6 ms → **1.47 ms** (13,948×) |
+| **Q3 Readmissions** | 292.1 ms → **8.08 ms** | 1,579.0 ms → **31.49 ms** (50×) | 3,760.4 ms → **87.16 ms** (43×; 119.2 ms cold) |
+| **Q4 Revenue** | 370.5 ms → **1.13 ms** | 2,318.7 ms → **1.43 ms** (1,623×) | 6,968.5 ms → **2.14 ms** (3,250×) |
+
+*Legend: each cell shows `Before (clinical.* as-is warm median) → After (reporting.* layer warm median)` and the measured speedup factor. Full cold/worst runs plus `4×`/`12×` no-MV and index-only comparisons are in [measurement_report.md](03_measurement/measurement_report.md).*
 
 ## Repository map
 
@@ -38,18 +40,21 @@ PostgreSQL 16 star-schema reporting layer, data-quality diagnosis, SCD Type 2 pr
 
 ## Quick start & verification
 
-1. **Configure `.env`** from [source/.env.example](source/.env.example) (git-ignored; never commit credentials).
-2. **Run full end-to-end fresh load, DDL, double refresh, and idempotence checks (sample extract):**
+1. **Configure root `.env`:** Copy [source/.env.example](source/.env.example) to `.env` in the **repository root** (`cp source/.env.example .env`) and set `POSTGRES_PASSWORD` (required by `Makefile`, `tests/fresh_load_e2e.sh`, and `03_measurement/measure.sh`; git-ignored).
+2. **Run full end-to-end fresh load, DDL, double refresh, and idempotence checks (from repo root, sample extract):**
    ```bash
    bash tests/fresh_load_e2e.sh
    ```
-3. **Run the daily trust & reconciliation scorecard:**
+3. **Run the daily trust & reconciliation scorecard (from repo root):**
    ```bash
    docker compose -f source/docker-compose.yml --env-file .env exec -T db \
      psql -U healthtech -d healthtech -v ON_ERROR_STOP=1 < 06_improvement/trust_scorecard.sql
    ```
-4. **Generate scaled extracts (`4×` and `12×`) and benchmark queries:**
+4. **Generate scaled extracts (`4×` and `12×`) inside `source/`, then benchmark queries from repo root:**
    ```bash
+   # Step A: generate data inside source/ (runs scale_up.py)
    (cd source && python scale_up.py && python scale_up.py --factor 12)
+
+   # Step B: run from repository root
    03_measurement/measure.sh 02_reporting_layer/queries/q1_busyness_layer.sql q1_layer_agg 4 5
    ```

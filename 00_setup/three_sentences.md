@@ -3,7 +3,7 @@
 Date: 02nd December 2026
 
 Before (3 sentences):
-1. The reporting layer should be a separate database 
+1. The reporting layer should be a separate database.
 2. The star schema can be tailored for the reporting and data is batched from the clinical to the reporting DB at the end of the day and this would be scheduled so that nobody needs to rerun it. This satisfies no writes, and minimal load at a quiet hour.
 3. This means reports can be a day out of date or even more when refresh fails. There would be duplication of data and increased storage requirements.
 

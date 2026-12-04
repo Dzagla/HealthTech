@@ -9,6 +9,7 @@ SELECT adm_month,
        specialty_name,
        visit_type,
        encounter_count,
-       distinct_patients
+       distinct_patients,
+       'Non-additive across rows; orphan patient_ids share patient_sk=-1' AS distinct_patients_caveat
 FROM reporting.agg_encounters_month_specialty_visit
 ORDER BY 1, 2, 3;

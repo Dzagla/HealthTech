@@ -42,3 +42,19 @@ CREATE TABLE reporting.etl_reject (
 );
 
 COMMENT ON TABLE reporting.etl_reject IS 'Quarantine/audit log of source anomalies (orphans, inverted dates, pre-DOB dates, duplicate suspects) rather than silent drops.';
+
+CREATE TABLE reporting.etl_mv_status (
+    mv_name          text PRIMARY KEY,
+    status           text NOT NULL CHECK (status IN ('pending', 'running', 'success', 'failed')),
+    last_started_at  timestamptz,
+    last_finished_at timestamptz,
+    row_count        integer NOT NULL DEFAULT 0
+);
+
+INSERT INTO reporting.etl_mv_status (mv_name, status) VALUES
+    ('agg_encounters_month_specialty_visit', 'pending'),
+    ('agg_dx_proc_pair_counts', 'pending'),
+    ('agg_revenue_month_specialty', 'pending')
+ON CONFLICT (mv_name) DO NOTHING;
+
+COMMENT ON TABLE reporting.etl_mv_status IS 'Per-materialized-view refresh tracker so mid-step failures in 30_refresh_aggregates.sql identify any stale view.';

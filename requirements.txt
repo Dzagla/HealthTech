@@ -1,0 +1,2 @@
+# Python dependencies (scale_up.py itself uses Python standard library only; pandas pinned for optional notebook/table inspection)
+pandas==3.1.1

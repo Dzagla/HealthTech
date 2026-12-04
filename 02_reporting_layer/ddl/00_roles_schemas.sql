@@ -30,15 +30,22 @@ BEGIN
 END
 $$;
 
--- ETL role: strictly READ-ONLY on clinical.*, read/write on reporting_staging and reporting.
+-- Least-privilege schemas & roles: block direct PUBLIC / reader DML so reporting.* writes flow through reporting_etl (90_refresh_all.sql).
 REVOKE ALL ON SCHEMA clinical FROM PUBLIC, reporting_etl, reporting_reader;
+REVOKE ALL ON SCHEMA reporting FROM PUBLIC, reporting_reader;
+REVOKE ALL ON SCHEMA reporting_staging FROM PUBLIC, reporting_reader;
+
 GRANT USAGE ON SCHEMA clinical TO reporting_etl;
 GRANT SELECT ON ALL TABLES IN SCHEMA clinical TO reporting_etl;
 
 GRANT ALL ON SCHEMA reporting_staging TO reporting_etl;
 GRANT ALL ON SCHEMA reporting TO reporting_etl;
 
--- Analyst role: READ-ONLY on reporting.*, zero access to clinical.* or reporting_staging.*.
+-- Analyst role: strictly READ-ONLY on reporting.*, zero access to clinical.* or reporting_staging.*, zero DML writes.
 GRANT USAGE ON SCHEMA reporting TO reporting_reader;
 ALTER DEFAULT PRIVILEGES IN SCHEMA reporting
     GRANT SELECT ON TABLES TO reporting_reader;
+ALTER DEFAULT PRIVILEGES IN SCHEMA reporting
+    REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON TABLES FROM PUBLIC, reporting_reader;
+ALTER DEFAULT PRIVILEGES IN SCHEMA reporting_staging
+    REVOKE ALL ON TABLES FROM PUBLIC, reporting_reader;

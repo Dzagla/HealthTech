@@ -4,6 +4,10 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
+if [ ! -f .env ]; then
+  echo "ERROR: .env not found in repository root. Copy source/.env.example to .env and set POSTGRES_PASSWORD." >&2
+  exit 1
+fi
 set -a
 # shellcheck disable=SC1091
 source .env
@@ -79,16 +83,23 @@ echo "8. Running tests/idempotence_test.sql & 06_improvement/trust_scorecard.sql
 $PSQL < tests/idempotence_test.sql
 $PSQL < 06_improvement/trust_scorecard.sql
 
-echo "9. Running Q1-Q4 reporting layer queries and spot-checking parity vs as-is..."
+echo "9. Running Q1-Q4 reporting layer queries natively via psql and checking row counts + parity..."
 for q in \
   02_reporting_layer/queries/q1_busyness_layer.sql \
   02_reporting_layer/queries/q2_dx_proc_pairs_layer.sql \
   02_reporting_layer/queries/q3_readmissions_layer.sql \
   02_reporting_layer/queries/q4_revenue_layer.sql; do
-  rows=$($PSQL -tAc "SELECT COUNT(*) FROM ($(sed '/^--/d' "$q" | tr '\n' ' ' | sed 's/;[[:space:]]*$//')) t;")
+  rows=$({ cat "$q"; printf '\n\\echo ROW_COUNT=:ROW_COUNT\n'; } | $PSQL -o /dev/null | awk -F= '/^ROW_COUNT=/{print $2}')
   echo "   -> $q returned $rows rows"
-  [ "$rows" -gt 0 ] || { echo "ERROR: $q returned 0 rows"; exit 1; }
+  [ "${rows:-0}" -gt 0 ] || { echo "ERROR: $q returned 0 rows"; exit 1; }
 done
+
+# Assert Q4 SQL file never filters on payment_status / payment_status_raw in WHERE/FILTER clauses
+if grep -Eiq '(WHERE|AND|FILTER).*payment_status' 02_reporting_layer/queries/q4_revenue_layer.sql; then
+  echo "ERROR: q4_revenue_layer.sql appears to filter on payment_status!" >&2
+  exit 1
+fi
+echo "   PASS: Q4 query contains no payment_status filter"
 
 spot_delta=$($PSQL -tAc "
   WITH asis_q4 AS (SELECT ROUND(SUM(charge_amount), 2) AS chg, ROUND(SUM(paid_amount), 2) AS pd FROM clinical.billing),
